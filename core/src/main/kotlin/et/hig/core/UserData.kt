@@ -14,6 +14,9 @@ data class Note(val ref: ArticleRef, val text: String, val savedAt: Long)
 
 data class Visit(val ref: ArticleRef, val at: Long)
 
+/** Articles the reader grouped together, for a case or a topic. */
+data class Folder(val name: String, val refs: List<ArticleRef> = emptyList())
+
 /** Everything the reader saves. Immutable; each change returns a new value. */
 data class UserData(
     val bookmarks: List<Bookmark> = emptyList(),
@@ -22,7 +25,45 @@ data class UserData(
     /** Newest first, one entry per Article. */
     val history: List<Visit> = emptyList(),
     val read: Set<ArticleRef> = emptySet(),
+    /** Articles kept open, oldest first. */
+    val tabs: List<ArticleRef> = emptyList(),
+    val folders: List<Folder> = emptyList(),
+    /** Marked by the reader, in the order they were marked. */
+    val studied: Set<ArticleRef> = emptySet(),
 ) {
+    /** The oldest tab is closed when there are too many. */
+    fun openTab(ref: ArticleRef): UserData =
+        if (ref in tabs) this else copy(tabs = (tabs + ref).takeLast(TAB_LIMIT))
+
+    fun closeTab(ref: ArticleRef): UserData = copy(tabs = tabs - ref)
+
+    /** A blank or already used name changes nothing. */
+    fun createFolder(name: String): UserData {
+        val clean = name.trim()
+        return if (clean.isEmpty() || folders.any { it.name == clean }) this
+        else copy(folders = folders + Folder(clean))
+    }
+
+    fun deleteFolder(name: String): UserData = copy(folders = folders.filterNot { it.name == name })
+
+    fun toggleInFolder(name: String, ref: ArticleRef): UserData = copy(
+        folders = folders.map {
+            if (it.name != name) it
+            else it.copy(refs = if (ref in it.refs) it.refs - ref else it.refs + ref)
+        }
+    )
+
+    fun toggleStudied(ref: ArticleRef): UserData =
+        copy(studied = if (ref in studied) studied - ref else studied + ref)
+
+    /** The first unmarked Article after the one marked last, or null when all are marked. */
+    fun nextToStudy(lawId: String, articleCount: Int): Int? {
+        val done = studied.filter { it.lawId == lawId }.map { it.article }
+        val after = done.lastOrNull() ?: 0
+        return ((after + 1..articleCount) + (1..after)).firstOrNull { it !in done }
+    }
+
+
     fun isBookmarked(ref: ArticleRef) = bookmarks.any { it.ref == ref }
 
     fun toggleBookmark(ref: ArticleRef, now: Long): UserData =
@@ -60,6 +101,7 @@ data class UserData(
 
     companion object {
         const val HISTORY_LIMIT = 100
+        const val TAB_LIMIT = 12
     }
 }
 
@@ -73,6 +115,12 @@ object UserDataCodec {
         data.notes.forEach { row("N", it.ref.lawId, it.ref.article, it.savedAt, escape(it.text)) }
         data.history.forEach { row("V", it.ref.lawId, it.ref.article, it.at) }
         data.read.forEach { row("R", it.lawId, it.article) }
+        data.tabs.forEach { row("T", it.lawId, it.article) }
+        data.studied.forEach { row("S", it.lawId, it.article) }
+        data.folders.forEach { folder ->
+            row("D", escape(folder.name))
+            folder.refs.forEach { row("M", it.lawId, it.article, escape(folder.name)) }
+        }
     }
 
     /** A damaged line is skipped, so it cannot cost the reader everything else. */
@@ -82,9 +130,16 @@ object UserDataCodec {
         val notes = mutableListOf<Note>()
         val history = mutableListOf<Visit>()
         val read = mutableSetOf<ArticleRef>()
+        val tabs = mutableListOf<ArticleRef>()
+        val studied = mutableSetOf<ArticleRef>()
+        val folders = linkedMapOf<String, MutableList<ArticleRef>>()
         for (line in text.lineSequence()) {
             val f = line.split('\t')
             runCatching {
+                if (f[0] == "D") {
+                    folders.getOrPut(unescape(f[1])) { mutableListOf() }
+                    return@runCatching
+                }
                 val ref = ArticleRef(f[1], f[2].toInt())
                 when (f[0]) {
                     "B" -> bookmarks += Bookmark(ref, f[3].toLong())
@@ -92,10 +147,16 @@ object UserDataCodec {
                     "N" -> notes += Note(ref, unescape(f[4]), f[3].toLong())
                     "V" -> history += Visit(ref, f[3].toLong())
                     "R" -> read += ref
+                    "T" -> tabs += ref
+                    "S" -> studied += ref
+                    "M" -> folders.getOrPut(unescape(f[3])) { mutableListOf() } += ref
                 }
             }
         }
-        return UserData(bookmarks, highlights, notes, history, read)
+        return UserData(
+            bookmarks, highlights, notes, history, read,
+            tabs, folders.map { Folder(it.key, it.value) }, studied,
+        )
     }
 
     private fun escape(s: String) =

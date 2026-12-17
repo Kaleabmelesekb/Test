@@ -15,9 +15,11 @@ object TestFiles {
     fun read(path: String): String = File(root, path).readText(Charsets.UTF_8)
 
     val source by lazy { read("legal-sources/commercial-code-1243-2021.source.txt") }
-    val shippedSource by lazy { read("$LAW/source.txt") }
     val data by lazy { read("$LAW/law.tsv") }
     val catalog by lazy { read("app/src/main/assets/laws/catalog.tsv") }
+    val familyData by lazy { read("app/src/main/assets/laws/revised-family-code-213-2000/law.tsv") }
+    val familyText by lazy { read("legal-sources/revised-family-code-213-2000.pdftotext.txt") }
+    val family by lazy { LawParser.parse(familyData) }
     val law by lazy { LawParser.parse(data) }
-    val info by lazy { Catalog.parse(catalog).single() }
+    val info by lazy { Catalog.parse(catalog).first() }
 }

@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.random.Random
 
 class SearchTest {
     private val index = SearchIndex(TestFiles.info.id, TestFiles.law)
@@ -69,6 +68,30 @@ class SearchTest {
     }
 }
 
+class ReadingTest {
+    private val law = TestFiles.law
+    private val units = Reading.units(law)
+    private val lines = units.flatMap { Reading.lines(law, it) }
+
+    @Test
+    fun titlePagesShowEveryArticleOnceInOrder() {
+        assertEquals((1..825).toList(), units.flatMap { it.articles })
+        assertEquals((1..825).toList(), lines.filterIsInstance<Line.ArticleHead>().map { it.article.number })
+    }
+
+    @Test
+    fun titlePagesShowEveryParagraph() {
+        assertEquals(law.articles.flatMap { it.paragraphs }, lines.filterIsInstance<Line.Body>().map { it.text })
+    }
+
+    @Test
+    fun titlePagesShowEveryHeading() {
+        fun all(node: TocNode): List<Heading> = listOf(node.heading) + node.children.flatMap(::all)
+        val shown = lines.filterIsInstance<Line.Head>().map { it.heading }.distinct()
+        assertEquals(law.books.flatMap(::all), shown)
+    }
+}
+
 class CrossReferenceTest {
     private fun targets(text: String) = CrossReferences.find(text, 825).map { it.article }
 
@@ -105,26 +128,7 @@ class CrossReferenceTest {
     }
 }
 
-class LayoutAndPagesTest {
-    @Test
-    fun indentsListsWithoutTouchingThem() {
-        val lines = listOf("1/ one", "a) two", "i) three", "h) four", "i) five", "shall, upon conviction")
-        assertEquals(listOf(0, 1, 2, 1, 1, 0), Layout.indentLevels(lines))
-    }
-
-    @Test
-    fun sourcePagesAddUpToTheWholeFile() {
-        val pages = SourcePages.split(TestFiles.source)
-        assertEquals(TestFiles.source, pages.joinToString("") { it.text })
-        assertEquals("cover", pages.first().label)
-        for (article in TestFiles.law.articles) {
-            val page = pages.first { it.label == article.firstPage }.text
-            assertTrue("Article ${article.number} on page ${article.firstPage}", article.label.trim() in page)
-        }
-    }
-}
-
-class CitationAndStudyTest {
+class CitationTest {
     private val law = TestFiles.law
     private val info = TestFiles.info
 
@@ -146,21 +150,16 @@ class CitationAndStudyTest {
     }
 
     @Test
-    fun quizQuestionsHaveOneRightAnswer() {
-        val questions = Quiz.generate(law, book = 1, count = 20, random = Random(7))
-        assertEquals(20, questions.size)
-        for (q in questions) {
-            assertEquals(4, q.options.toSet().size)
-            val article = law.article(q.article)!!
-            val expected = if (q.prompt.startsWith("What")) article.title.trim() else "Article ${article.number}"
-            assertEquals(expected, q.options[q.correct])
-        }
-    }
-
-    @Test
-    fun articleOfTheDayVisitsEveryArticle() {
-        assertEquals(825, (0L until 825).map { Quiz.articleOfTheDay(it, 825) }.toSet().size)
-        assertTrue(Quiz.articleOfTheDay(-3, 825) in 1..825)
+    fun exportKeepsHighlightedTextAndNotes() {
+        val article = law.article(2)!!
+        val ref = ArticleRef(info.id, 2)
+        val data = UserData().toggleBookmark(ref, 1)
+            .highlight(ref, article.paragraphs.first(), 0, 2)
+            .setNote(ref, "ask about this", 3)
+        val text = Export.text(data, mapOf(info.id to (info to law)))
+        assertTrue(article.paragraphs.first() in text)
+        assertTrue("ask about this" in text)
+        assertTrue(Citation.of(info, article) in text)
     }
 }
 

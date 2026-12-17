@@ -9,7 +9,7 @@ data class LawInfo(
     val year: String,
 )
 
-enum class HeadingKind { BOOK, TITLE, CHAPTER, SECTION }
+enum class HeadingKind { BOOK, TITLE, CHAPTER, SECTION, SUBSECTION }
 
 /** A Book, Title, Chapter or Section heading, exactly as printed. */
 data class Heading(
@@ -38,7 +38,13 @@ class Article(
     val heading: String get() = label + title
 
     /** The number the source prints, which differs from [number] where the source is wrong. */
-    val printedNumber: Int get() = Regex("\\d+").find(label)?.value?.toInt() ?: number
+    val printedNumber: Int
+        get() {
+            // A source may print a letter I for 1, or a space inside the number.
+            val rest = label.replaceFirst(Regex("^Art(icle)?\\.?"), "")
+            val printed = Regex("[0-9I][0-9I ]*").find(rest)?.value?.replace(" ", "")?.replace('I', '1')
+            return printed?.toIntOrNull() ?: number
+        }
 
     val pageRange: String get() = if (firstPage == lastPage) firstPage else "$firstPage–$lastPage"
 }

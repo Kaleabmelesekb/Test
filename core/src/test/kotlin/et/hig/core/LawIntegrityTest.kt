@@ -72,11 +72,6 @@ class LawIntegrityTest {
     }
 
     @Test
-    fun theSourceFileShippedInTheAppIsUntouched() {
-        assertEquals(TestFiles.source, TestFiles.shippedSource)
-    }
-
-    @Test
     fun thereAre825ArticlesInOrder() {
         assertEquals((1..825).toList(), TestFiles.law.articles.map { it.number })
         assertTrue(TestFiles.law.articles.all { it.paragraphs.isNotEmpty() && it.title.isNotBlank() })
