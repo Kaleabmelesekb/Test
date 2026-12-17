@@ -8,14 +8,10 @@ The Amharic version prevails over the English one (Proclamation No. 3/1995, Art.
 
 ## Features
 
-- Contents tree by Book, Title, Chapter and Section; jump to any Article number
-- Full-text and phrase search, with a filter by Book
-- Tappable cross-references between Articles
-- Bookmarks, coloured highlights, notes, history, reading progress and export
-- Read-aloud, five themes, adjustable text
-- Heading quiz, flashcards and an Article of the day
-- Share and copy with a citation
-- The source file, page by page, to check any Article against
+- List of codes, then their Titles; a Title opens as one scrolling page
+- Jump to another Title or Article from the top bar
+- Search by word or Article number
+- Bookmarks, text size and themes
 - No internet permission
 
 ## The legal text
@@ -43,7 +39,7 @@ the Gazette or the PDF page images.
 
 1. Put the source file in `legal-sources/`.
 2. Write a converter for it in `tools/` (each source is laid out differently) that
-   produces `law.tsv` and `source.txt` in `app/src/main/assets/laws/<id>/`.
+   produces `law.tsv` in `app/src/main/assets/laws/<id>/`.
 3. Add a line to `app/src/main/assets/laws/catalog.tsv`.
 4. Add integrity tests like `LawIntegrityTest`.
 
@@ -57,5 +53,5 @@ Needs JDK 17 and Android SDK 36. GitHub Actions runs the text check, tests, lint
 build and an emulator test, and keeps the APK and screenshots as downloads.
 
 The CI APK is signed with a temporary debug key. A newer build may refuse to install
-over an older one, and uninstalling deletes your notes, so export them first. A proper
+over an older one, and uninstalling deletes your bookmarks. A proper
 release key is still to be set up; do not commit it to this repository.

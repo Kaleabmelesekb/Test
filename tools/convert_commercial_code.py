@@ -6,7 +6,7 @@ Rules this script must never break:
     piece of law text in the output is copied from the source file.
   * The only things removed are page furniture (the distributor's footer, the
     blank line after it and the page number) and the trailing contents list,
-    which is an index of headings. The app ships the untouched source file too.
+    which is an index of headings. The untouched source file stays in legal-sources/.
   * The only character that changes is U+0002, the PDF extractor's marker for a
     hyphen at the end of a line, which becomes "-".
   * Where a line break starts a new paragraph is a layout decision. It is made
@@ -343,7 +343,6 @@ def main():
     preamble, records, problems = parse(lines)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     (OUT_DIR / "law.tsv").write_bytes(render(preamble, records).encode("utf-8"))
-    (OUT_DIR / "source.txt").write_bytes(SOURCE.read_bytes())
 
     articles = [r[1] for r in records if r[0] == "article"]
     noted = [a for a in articles if notes_for(a)]

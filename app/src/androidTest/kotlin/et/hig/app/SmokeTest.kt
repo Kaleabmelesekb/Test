@@ -1,15 +1,13 @@
 package et.hig.app
 
+import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
@@ -19,7 +17,6 @@ import et.hig.core.LawParser
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import android.os.ParcelFileDescriptor
 
 /** Walks through the app on a real device or emulator and takes screenshots. */
 @OptIn(ExperimentalTestApi::class)
@@ -50,61 +47,47 @@ class SmokeTest {
 
     private fun waitForTag(tag: String) = app.waitUntilAtLeastOneExists(hasTestTag(tag), TIMEOUT)
 
-    /** The Article on screen must show exactly the words in the bundled law. */
+    /** The Article on screen must show exactly the heading in the bundled law. */
     private fun assertShowsArticle(number: Int) {
-        val article = checkNotNull(law.article(number))
-        waitForTag("article-heading-$number")
-        app.onNodeWithTag("article-heading-$number").assertTextEquals(article.heading)
-        app.onNodeWithText(article.paragraphs.first()).assertExists()
+        waitForTag("article-$number")
+        app.onNodeWithTag("article-$number").assertTextEquals(checkNotNull(law.article(number)).heading)
     }
 
     @Test
     fun readerJourney() {
-        waitForTag("goto-field")
-        screenshot("01-library")
+        waitForTag("law-commercial-code-1243-2021")
+        screenshot("01-codes")
 
         app.onNodeWithTag("law-commercial-code-1243-2021").performClick()
-        waitForTag("preamble")
-        screenshot("02-contents")
-        app.onNodeWithContentDescription("Back").performClick()
+        waitForTag("unit-0")
+        screenshot("02-titles")
 
-        waitForTag("goto-field")
-        app.onNodeWithTag("goto-field").performTextInput("1")
-        app.onNodeWithTag("goto-button").performClick()
+        // A Title opens with all its Articles on one page.
+        app.onNodeWithTag("unit-0").performClick()
         assertShowsArticle(1)
-        screenshot("03-article-1")
-
-        // Article 177 is misprinted in the source file, so it carries a warning.
-        app.onNodeWithText("1 of ${law.articles.size}").performClick()
-        app.onNode(hasSetTextAction()).performTextInput("177")
-        app.onNodeWithText("Go").performClick()
-        assertShowsArticle(177)
-        app.onNodeWithText("About the source file (not part of the law)").assertExists()
-        app.onNodeWithContentDescription("Bookmark").performClick()
-        app.waitUntilAtLeastOneExists(hasContentDescription("Remove bookmark"), TIMEOUT)
-        screenshot("04-article-177-note")
+        screenshot("03-title-page")
+        app.onNodeWithTag("bookmark-1").performClick()
+        app.onNodeWithContentDescription("Back").performClick()
+        waitForTag("unit-0")
         app.onNodeWithContentDescription("Back").performClick()
 
-        waitForTag("tab-search")
-        app.onNodeWithTag("tab-search").performClick()
-        app.onNodeWithTag("search-field").performTextInput("goodwill")
+        waitForTag("law-commercial-code-1243-2021")
+        app.onNodeWithContentDescription("Search").performClick()
+        waitForTag("search-field")
+        app.onNodeWithTag("search-field").performTextInput("177")
         app.onNodeWithTag("search-field").performImeAction()
-        app.waitUntilAtLeastOneExists(hasText("results", substring = true), TIMEOUT)
-        screenshot("05-search")
+        app.waitUntilAtLeastOneExists(hasText("result", substring = true), TIMEOUT)
+        app.onNode(hasText(checkNotNull(law.article(177)).heading)).performClick()
+        assertShowsArticle(177)
+        screenshot("04-article-177")
+        app.onNodeWithContentDescription("Back").performClick()
+        waitForTag("search-field")
+        app.onNodeWithContentDescription("Back").performClick()
 
-        app.onNodeWithTag("tab-study").performClick()
-        app.onNodeWithTag("start-quiz").performClick()
-        app.waitUntilAtLeastOneExists(hasText("Question 1 of 10"), TIMEOUT)
-        screenshot("06-quiz")
-
-        app.onNodeWithTag("tab-saved").performClick()
-        app.waitUntilAtLeastOneExists(hasText(checkNotNull(law.article(177)).heading), TIMEOUT)
-        screenshot("07-saved")
-
-        app.onNodeWithTag("tab-settings").performClick()
-        app.onNodeWithTag("theme-DARK").performClick()
-        screenshot("08-settings-dark")
-        app.onNodeWithTag("theme-SYSTEM").performClick()
+        waitForTag("law-commercial-code-1243-2021")
+        app.onNodeWithContentDescription("Bookmarks").performClick()
+        app.waitUntilAtLeastOneExists(hasText(checkNotNull(law.article(1)).heading), TIMEOUT)
+        screenshot("05-bookmarks")
     }
 
     private companion object {

@@ -15,7 +15,6 @@ object TestFiles {
     fun read(path: String): String = File(root, path).readText(Charsets.UTF_8)
 
     val source by lazy { read("legal-sources/commercial-code-1243-2021.source.txt") }
-    val shippedSource by lazy { read("$LAW/source.txt") }
     val data by lazy { read("$LAW/law.tsv") }
     val catalog by lazy { read("app/src/main/assets/laws/catalog.tsv") }
     val law by lazy { LawParser.parse(data) }

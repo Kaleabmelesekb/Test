@@ -6,8 +6,6 @@ import et.hig.core.Law
 import et.hig.core.LawInfo
 import et.hig.core.LawParser
 import et.hig.core.SearchIndex
-import et.hig.core.SourcePage
-import et.hig.core.SourcePages
 
 class LoadedLaw(val info: LawInfo, val law: Law, val index: SearchIndex)
 
@@ -20,8 +18,6 @@ class LawRepository(private val assets: AssetManager) {
         val law = LawParser.parse(read("laws/${info.id}/law.tsv"))
         LoadedLaw(info, law, SearchIndex(info.id, law))
     }
-
-    fun sourcePages(lawId: String): List<SourcePage> = SourcePages.split(read("laws/$lawId/source.txt"))
 
     private fun read(path: String): String =
         assets.open(path).bufferedReader(Charsets.UTF_8).use { it.readText() }
