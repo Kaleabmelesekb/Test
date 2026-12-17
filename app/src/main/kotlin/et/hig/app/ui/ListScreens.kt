@@ -12,8 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -35,6 +33,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import et.hig.app.data.LoadedLaw
@@ -65,34 +64,6 @@ private fun ListCard(title: String, detail: String? = null, modifier: Modifier =
 
 private val listPadding = PaddingValues(10.dp)
 private val listSpacing = Arrangement.spacedBy(8.dp)
-
-@Composable
-fun HomeScreen(laws: List<LoadedLaw>, actions: Actions, onLaw: (String) -> Unit) {
-    Scaffold(
-        topBar = {
-            GreenBar(title = { Text("LAW CODES") }) {
-                IconButton(onClick = actions.search) { Icon(Icons.Filled.Search, "Search") }
-                IconButton(onClick = actions.saved) { Icon(Icons.Filled.Bookmarks, "Saved") }
-                TextButtonAction(actions)
-                IconButton(onClick = actions.about) { Icon(Icons.Filled.Info, "About") }
-            }
-        },
-    ) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = listPadding,
-            verticalArrangement = listSpacing,
-        ) {
-            items(laws, key = { it.info.id }) { law ->
-                ListCard(
-                    law.info.shortTitle.uppercase(),
-                    law.info.proclamation,
-                    Modifier.testTag("law-${law.info.id}"),
-                ) { onLaw(law.info.id) }
-            }
-        }
-    }
-}
 
 @Composable
 fun TitlesScreen(
@@ -153,8 +124,13 @@ fun PreambleScreen(loaded: LoadedLaw, actions: Actions, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(loaded.law.preamble) { block ->
-                    val style = actions.settings.readingStyle()
-                    Text(block.text, style = if (block.isHeading) style.copy(fontWeight = FontWeight.Bold) else style)
+                    val style = actions.settings.bodyStyle()
+                    Text(
+                        block.text,
+                        modifier = Modifier.fillMaxWidth(),
+                        style = if (block.isHeading) style.copy(fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        else style,
+                    )
                 }
             }
         }
@@ -162,17 +138,19 @@ fun PreambleScreen(loaded: LoadedLaw, actions: Actions, onBack: () -> Unit) {
 }
 
 @Composable
-fun SearchScreen(laws: List<LoadedLaw>, onBack: () -> Unit, onOpen: (String, Int) -> Unit) {
+fun SearchScreen(laws: List<LoadedLaw>, onOpen: (String, Int) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
+    var only by rememberSaveable { mutableStateOf<String?>(null) }
     val results by produceState<Pair<String, List<SearchHit>>?>(null, query) {
         val asked = query
         delay(200) // wait for a pause in typing
         value = withContext(Dispatchers.Default) { asked to laws.flatMap { it.index.search(asked) } }
     }
     val hits = results?.takeIf { it.first == query && query.isNotBlank() }?.second
+        ?.filter { only == null || it.lawId == only }
     val mark = MaterialTheme.colorScheme.secondaryContainer
 
-    Scaffold(topBar = { GreenBar(title = { Text("SEARCH") }, onBack = onBack) }) { padding ->
+    Scaffold(topBar = { GreenBar(title = { Text("SEARCH") }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             OutlinedTextField(
                 value = query,
@@ -181,6 +159,9 @@ fun SearchScreen(laws: List<LoadedLaw>, onBack: () -> Unit, onOpen: (String, Int
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(10.dp).testTag("search-field"),
             )
+            Column(Modifier.padding(horizontal = 10.dp)) {
+                LawChips(laws, only, onAll = { only = null }) { only = it }
+            }
             if (hits != null) {
                 Text(
                     if (hits.size == 1) "1 result" else "${hits.size} results",
@@ -202,6 +183,11 @@ fun SearchScreen(laws: List<LoadedLaw>, onBack: () -> Unit, onOpen: (String, Int
                         Card(onClick = { onOpen(hit.lawId, hit.article) }, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp)) {
                                 Text(article.heading, fontWeight = FontWeight.Bold)
+                                Text(
+                                    laws.byId(hit.lawId).info.shortTitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
                                 Text(snippet, maxLines = 3, overflow = TextOverflow.Ellipsis)
                             }
                         }

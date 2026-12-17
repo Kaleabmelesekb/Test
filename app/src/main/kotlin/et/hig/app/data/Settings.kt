@@ -18,6 +18,7 @@ data class Settings(
     val serif: Boolean = true,
     val keepScreenOn: Boolean = false,
     val linkReferences: Boolean = true,
+    val justify: Boolean = true,
 )
 
 class SettingsStore(private val preferences: SharedPreferences) {
@@ -34,6 +35,7 @@ class SettingsStore(private val preferences: SharedPreferences) {
             putBoolean("serif", s.serif)
             putBoolean("keepScreenOn", s.keepScreenOn)
             putBoolean("linkReferences", s.linkReferences)
+            putBoolean("justify", s.justify)
         }
     }
 
@@ -46,6 +48,7 @@ class SettingsStore(private val preferences: SharedPreferences) {
             serif = preferences.getBoolean("serif", d.serif),
             keepScreenOn = preferences.getBoolean("keepScreenOn", d.keepScreenOn),
             linkReferences = preferences.getBoolean("linkReferences", d.linkReferences),
+            justify = preferences.getBoolean("justify", d.justify),
         )
     }
 }

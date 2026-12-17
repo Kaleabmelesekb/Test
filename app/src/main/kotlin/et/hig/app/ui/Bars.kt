@@ -79,38 +79,49 @@ fun TextButtonAction(actions: Actions) {
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding(),
             ) {
-                Text("Text size")
-                Slider(
-                    value = actions.settings.textSize,
-                    onValueChange = { size -> actions.update { it.copy(textSize = size) } },
-                    valueRange = 13f..28f,
-                    steps = 14,
-                )
-                Text("Line spacing")
-                Slider(
-                    value = actions.settings.lineSpacing,
-                    onValueChange = { value -> actions.update { it.copy(lineSpacing = value) } },
-                    valueRange = 1.2f..2f,
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThemeChoice.entries.forEach { choice ->
-                        FilterChip(
-                            selected = actions.settings.theme == choice,
-                            onClick = { actions.update { it.copy(theme = choice) } },
-                            label = { Text(choice.label) },
-                            modifier = Modifier.testTag("theme-${choice.name}"),
-                        )
-                    }
-                }
-                Toggle("Serif font", actions.settings.serif) { on -> actions.update { it.copy(serif = on) } }
-                Toggle("Keep screen on", actions.settings.keepScreenOn) { on ->
-                    actions.update { it.copy(keepScreenOn = on) }
-                }
-                Toggle("Link Article numbers", actions.settings.linkReferences) { on ->
-                    actions.update { it.copy(linkReferences = on) }
-                }
+                AppearanceControls(actions)
             }
         }
+    }
+}
+
+/** Shared by the sheet and the Settings tab. */
+@Composable
+fun AppearanceControls(actions: Actions) {
+    Column {
+        Text("Text size")
+    Slider(
+        value = actions.settings.textSize,
+        onValueChange = { size -> actions.update { it.copy(textSize = size) } },
+        valueRange = 13f..28f,
+        steps = 14,
+    )
+    Text("Line spacing")
+    Slider(
+        value = actions.settings.lineSpacing,
+        onValueChange = { value -> actions.update { it.copy(lineSpacing = value) } },
+        valueRange = 1.2f..2f,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ThemeChoice.entries.forEach { choice ->
+            FilterChip(
+                selected = actions.settings.theme == choice,
+                onClick = { actions.update { it.copy(theme = choice) } },
+                label = { Text(choice.label) },
+                modifier = Modifier.testTag("theme-${choice.name}"),
+            )
+        }
+    }
+    Toggle("Justify text to both edges", actions.settings.justify) { on ->
+        actions.update { it.copy(justify = on) }
+    }
+    Toggle("Serif font", actions.settings.serif) { on -> actions.update { it.copy(serif = on) } }
+    Toggle("Keep screen on", actions.settings.keepScreenOn) { on ->
+        actions.update { it.copy(keepScreenOn = on) }
+    }
+    Toggle("Link Article numbers", actions.settings.linkReferences) { on ->
+        actions.update { it.copy(linkReferences = on) }
+    }
     }
 }
 

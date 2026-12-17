@@ -1,20 +1,34 @@
 package et.hig.app.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import et.hig.app.AppViewModel
@@ -53,16 +67,37 @@ private fun Navigation(viewModel: AppViewModel, laws: List<LoadedLaw>) {
         nav.navigate("reader/$lawId/$unit/$number")
     }
     val actions = Actions(
-        search = { nav.navigate("search") },
-        saved = { nav.navigate("saved") },
+        search = { nav.openTab("search") },
+        saved = { nav.openTab("saved") },
         about = { nav.navigate("about") },
         settings = settings,
         update = viewModel::update,
     )
     val lawArgument = listOf(navArgument("law") { type = NavType.StringType })
 
-    NavHost(nav, startDestination = "home") {
-        composable("home") { HomeScreen(laws, actions) { nav.navigate("titles/$it") } }
+    val route = nav.currentBackStackEntryAsState().value?.destination?.route
+
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            if (tabs.any { it.route == route }) {
+                NavigationBar {
+                    tabs.forEach { tab ->
+                        NavigationBarItem(
+                            selected = route == tab.route,
+                            onClick = { nav.openTab(tab.route) },
+                            icon = { Icon(tab.icon, contentDescription = null) },
+                            label = { Text(tab.label) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+    NavHost(nav, startDestination = "home", modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
+        composable("home") {
+            HomeScreen(laws, userData, actions, { nav.navigate("titles/$it") }, openArticle)
+        }
         composable("titles/{law}", arguments = lawArgument) { entry ->
             val law = laws.byId(entry.arguments?.getString("law"))
             TitlesScreen(
@@ -97,10 +132,27 @@ private fun Navigation(viewModel: AppViewModel, laws: List<LoadedLaw>) {
                 onOpenArticle = { openArticle(law.info.id, it) },
             )
         }
-        composable("search") { SearchScreen(laws, back, openArticle) }
+        composable("search") { SearchScreen(laws, openArticle) }
+        composable("settings") { SettingsScreen(actions) }
         composable("saved") {
-            SavedScreen(laws, userData, viewModel::clearHistory, back, openArticle)
+            SavedScreen(laws, userData, viewModel::clearHistory, openArticle)
         }
         composable("about") { AboutScreen(back) }
     }
+    }
+}
+
+private class Tab(val route: String, val label: String, val icon: ImageVector)
+
+private val tabs = listOf(
+    Tab("home", "Home", Icons.Filled.Home),
+    Tab("search", "Search", Icons.Filled.Search),
+    Tab("saved", "Saved", Icons.Filled.Bookmarks),
+    Tab("settings", "Settings", Icons.Filled.Settings),
+)
+
+private fun NavController.openTab(route: String) = navigate(route) {
+    popUpTo("home") { saveState = true }
+    launchSingleTop = true
+    restoreState = true
 }

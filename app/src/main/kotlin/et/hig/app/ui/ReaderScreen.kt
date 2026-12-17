@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -27,17 +28,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -50,6 +52,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,7 +72,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -155,6 +157,29 @@ fun ReaderScreen(
     var preview by rememberSaveable { mutableStateOf<Int?>(null) }
     var selected by remember { mutableStateOf<Line.Body?>(null) }
 
+    // Find a word inside this page.
+    var finding by rememberSaveable { mutableStateOf(false) }
+    var find by rememberSaveable { mutableStateOf("") }
+    var at by rememberSaveable { mutableIntStateOf(0) }
+    val matches = remember(lines, find) {
+        if (find.length < 2) emptyList() else lines.indices.filter { i ->
+            val text = when (val line = lines[i]) {
+                is Line.ArticleHead -> line.article.heading
+                is Line.Body -> line.text
+                is Line.Head -> line.heading.name
+            }
+            text.contains(find, ignoreCase = true)
+        }
+    }
+    fun show(match: Int) {
+        if (matches.isEmpty()) return
+        at = (match + matches.size) % matches.size
+        scope.launch { list.scrollToItem(matches[at]) }
+    }
+    LaunchedEffect(matches) { if (finding) show(0) }
+    val found = matches.getOrNull(at)?.takeIf { finding }
+    val unitIndexNow = units.indexOf(unit)
+
     var titleMenu by remember { mutableStateOf(false) }
     var articleSheet by remember { mutableStateOf(false) }
 
@@ -168,13 +193,20 @@ fun ReaderScreen(
                             Modifier.clickable { titleMenu = true }.testTag("title-menu"),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                "${unit.node.heading.label} ${unit.node.heading.name}",
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
+                            Column(Modifier.weight(1f, fill = false)) {
+                                Text(
+                                    unit.node.heading.label,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    unit.node.heading.name,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             Icon(Icons.Filled.ArrowDropDown, contentDescription = "Choose Title")
                         }
                         DropdownMenu(expanded = titleMenu, onDismissRequest = { titleMenu = false }) {
@@ -210,18 +242,60 @@ fun ReaderScreen(
                         Icon(Icons.Filled.Stop, contentDescription = "Stop reading")
                     }
                 }
+                IconButton(
+                    onClick = {
+                        finding = !finding
+                        find = ""
+                    },
+                ) { Icon(Icons.Filled.Search, contentDescription = "Find on this page") }
                 TextButtonAction(actions)
+            }
+        },
+        bottomBar = {
+            BottomAppBar {
+                TextButton(onClick = { onUnit(unitIndexNow - 1) }, enabled = unitIndexNow > 0) { Text("‹ Previous") }
+                Text(
+                    "${unit.articles.indexOf(current) + 1} of ${unit.articles.size} Articles",
+                    style = MaterialTheme.typography.labelMedium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { onUnit(unitIndexNow + 1) }, enabled = unitIndexNow < units.lastIndex) {
+                    Text("Next ›")
+                }
             }
         },
     ) { padding ->
         val style = actions.settings.readingStyle()
         val bold = style.copy(fontWeight = FontWeight.Bold)
-        LazyColumn(
-                Modifier.fillMaxSize().padding(padding),
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            LinearProgressIndicator(
+                progress = { (unit.articles.indexOf(current) + 1f) / unit.articles.size },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (finding) {
+                Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = find,
+                        onValueChange = { find = it },
+                        placeholder = { Text("Find on this page") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        if (matches.isEmpty()) "0" else "${at.coerceAtMost(matches.lastIndex) + 1}/${matches.size}",
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    TextButton(onClick = { show(at - 1) }) { Text("▲") }
+                    TextButton(onClick = { show(at + 1) }) { Text("▼") }
+                }
+            }
+            LazyColumn(
+                Modifier.fillMaxSize(),
                 state = list,
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 32.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
             ) {
-                items(lines) { line ->
+                itemsIndexed(lines) { index, line ->
                     when (line) {
                         is Line.Head -> {
                             val top = line.heading.kind <= HeadingKind.CHAPTER
@@ -236,6 +310,7 @@ fun ReaderScreen(
                         }
 
                         is Line.ArticleHead -> ArticleHeading(
+                            found = index == found,
                             article = line.article,
                             style = bold,
                             bookmarked = userData.isBookmarked(ref(line.article.number)),
@@ -258,6 +333,7 @@ fun ReaderScreen(
                         )
 
                         is Line.Body -> Paragraph(
+                            found = index == found,
                             line = line,
                             articleCount = loaded.law.articles.size,
                             color = userData.highlightColor(ref(line.article.number), line.text),
@@ -267,6 +343,7 @@ fun ReaderScreen(
                         )
                     }
                 }
+            }
         }
     }
 
@@ -288,7 +365,7 @@ fun ReaderScreen(
             ) {
                 Text(target.heading, style = MaterialTheme.typography.titleLarge)
                 target.paragraphs.forEach {
-                    Text(it, style = actions.settings.readingStyle(), modifier = Modifier.padding(top = 10.dp))
+                    Text(it, style = actions.settings.bodyStyle(), modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
                 }
                 Button(
                     onClick = {
@@ -350,10 +427,12 @@ fun ReaderScreen(
     }
 }
 
+/** The heading uses the full width; tapping it opens the Article's actions. */
 @Composable
 private fun ArticleHeading(
     article: Article,
     style: TextStyle,
+    found: Boolean,
     bookmarked: Boolean,
     note: String?,
     onBookmark: () -> Unit,
@@ -363,42 +442,52 @@ private fun ArticleHeading(
     onListen: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    var sourceNote by remember { mutableStateOf(false) }
     fun choose(action: () -> Unit): () -> Unit = {
         menu = false
         action()
     }
-    Column(Modifier.padding(top = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(article.heading, style = style, modifier = Modifier.weight(1f).testTag("article-${article.number}"))
-            IconButton(onClick = onBookmark) {
-                Icon(
-                    if (bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                    contentDescription = if (bookmarked) "Remove bookmark" else "Bookmark",
-                )
-            }
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Share") }, onClick = choose(onShare))
-                    DropdownMenuItem(text = { Text("Copy") }, onClick = choose(onCopy))
-                    DropdownMenuItem(text = { Text("My note") }, onClick = choose(onNote))
-                    DropdownMenuItem(text = { Text("Read aloud") }, onClick = choose(onListen))
+    Column(Modifier.padding(top = 14.dp, bottom = 2.dp)) {
+        Box {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .then(if (found) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
+                    .clickable(onClickLabel = "Article actions") { menu = true },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(article.heading, style = style, modifier = Modifier.weight(1f).testTag("article-${article.number}"))
+                if (bookmarked) {
+                    Icon(Icons.Filled.Bookmark, "Bookmarked", tint = MaterialTheme.colorScheme.primary)
                 }
             }
-        }
-        article.notes.forEach {
-            Text(
-                "Note (not part of the law): $it",
-                style = MaterialTheme.typography.bodySmall,
-                fontStyle = FontStyle.Italic,
-                color = MaterialTheme.colorScheme.error,
-            )
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text(if (bookmarked) "Remove bookmark" else "Bookmark") },
+                    onClick = choose(onBookmark),
+                )
+                DropdownMenuItem(text = { Text("Share") }, onClick = choose(onShare))
+                DropdownMenuItem(text = { Text("Copy") }, onClick = choose(onCopy))
+                DropdownMenuItem(text = { Text("My note") }, onClick = choose(onNote))
+                DropdownMenuItem(text = { Text("Read aloud") }, onClick = choose(onListen))
+                if (article.notes.isNotEmpty()) {
+                    DropdownMenuItem(text = { Text("About the source text") }, onClick = choose { sourceNote = true })
+                }
+            }
         }
         if (note != null) {
             Card(onClick = onNote, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 Text("My note: $note", Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
             }
         }
+    }
+    if (sourceNote) {
+        AlertDialog(
+            onDismissRequest = { sourceNote = false },
+            title = { Text("About the source text") },
+            text = { Text(article.notes.joinToString("\n\n")) },
+            confirmButton = { TextButton(onClick = { sourceNote = false }) { Text("Close") } },
+        )
     }
 }
 
@@ -407,6 +496,7 @@ private fun Paragraph(
     line: Line.Body,
     articleCount: Int,
     color: Int?,
+    found: Boolean,
     settings: Settings,
     onReference: (Int) -> Unit,
     onSelect: () -> Unit,
@@ -434,20 +524,20 @@ private fun Paragraph(
             append(text.substring(at))
         }
     }
-    val background = color?.let { HighlightColors[it.coerceIn(0, HighlightColors.lastIndex)].copy(alpha = 0.35f) }
+    val background = if (found) MaterialTheme.colorScheme.secondaryContainer
+    else color?.let { HighlightColors[it.coerceIn(0, HighlightColors.lastIndex)].copy(alpha = 0.35f) }
     Text(
         annotated,
-        style = settings.readingStyle(),
+        style = settings.bodyStyle(),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = (level * 22).dp, top = 4.dp, bottom = 4.dp)
+            .padding(start = (level * 18).dp, top = 4.dp, bottom = 4.dp)
             .then(if (background != null) Modifier.background(background, RoundedCornerShape(6.dp)) else Modifier)
             .combinedClickable(
                 onClick = {},
                 onLongClickLabel = "Highlight, copy or share",
                 onLongClick = onSelect,
             )
-            .padding(horizontal = 4.dp, vertical = 4.dp),
     )
 }
 

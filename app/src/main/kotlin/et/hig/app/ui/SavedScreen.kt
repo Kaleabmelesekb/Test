@@ -43,7 +43,6 @@ fun SavedScreen(
     laws: List<LoadedLaw>,
     userData: UserData,
     onClearHistory: () -> Unit,
-    onBack: () -> Unit,
     onOpenArticle: (String, Int) -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -67,7 +66,7 @@ fun SavedScreen(
 
     Scaffold(
         topBar = {
-            GreenBar(title = { Text("SAVED") }, onBack = onBack) {
+            GreenBar(title = { Text("SAVED") }) {
                 if (tab == 3 && userData.history.isNotEmpty()) {
                     IconButton(onClick = onClearHistory) {
                         Icon(Icons.Filled.DeleteSweep, contentDescription = "Clear history")

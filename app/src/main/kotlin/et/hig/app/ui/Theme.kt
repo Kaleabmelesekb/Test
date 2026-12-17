@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import et.hig.app.data.Settings
@@ -20,8 +22,14 @@ val BarGreen = Color(0xFF083D0E)
 
 private val Light = lightColorScheme(
     primary = BarGreen,
-    background = Color(0xFFF1F1F1),
-    surface = Color(0xFFF1F1F1),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFCDEBCB),
+    onPrimaryContainer = Color(0xFF06270A),
+    secondaryContainer = Color(0xFFFFE08A),
+    onSecondaryContainer = Color(0xFF2B2100),
+    background = Color(0xFFF4F6F2),
+    surface = Color(0xFFF4F6F2),
+    surfaceVariant = Color(0xFFE1E8DE),
     surfaceContainerLow = Color.White,
     surfaceContainer = Color.White,
     surfaceContainerHigh = Color.White,
@@ -38,7 +46,22 @@ private val Sepia = Light.copy(
     surfaceContainerHighest = Color(0xFFF9F2E0),
 )
 
-private val Dark = darkColorScheme(primary = Color(0xFF8FD694))
+private val Dark = darkColorScheme(
+    primary = Color(0xFF8FD694),
+    onPrimary = Color(0xFF06270A),
+    primaryContainer = Color(0xFF1D4A22),
+    onPrimaryContainer = Color(0xFFCDEBCB),
+    secondaryContainer = Color(0xFF4E4415),
+    onSecondaryContainer = Color(0xFFFFE9A6),
+    background = Color(0xFF0E140F),
+    surface = Color(0xFF0E140F),
+    onSurface = Color(0xFFE4E9E2),
+    surfaceVariant = Color(0xFF29332A),
+    surfaceContainerLow = Color(0xFF172018),
+    surfaceContainer = Color(0xFF172018),
+    surfaceContainerHigh = Color(0xFF1D271E),
+    surfaceContainerHighest = Color(0xFF233025),
+)
 
 private val Black = Dark.copy(background = Color.Black, surface = Color.Black)
 
@@ -49,6 +72,12 @@ fun Settings.readingStyle() = TextStyle(
     fontFamily = if (serif) FontFamily.Serif else FontFamily.SansSerif,
     fontSize = textSize.sp,
     lineHeight = (textSize * lineSpacing).sp,
+)
+
+/** Law text itself: runs to both edges. No hyphens are added to the wording. */
+fun Settings.bodyStyle() = readingStyle().copy(
+    textAlign = if (justify) TextAlign.Justify else TextAlign.Start,
+    lineBreak = LineBreak.Paragraph,
 )
 
 @Composable
