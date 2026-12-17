@@ -146,6 +146,19 @@ class CitationAndStudyTest {
     }
 
     @Test
+    fun exportKeepsHighlightedTextAndNotes() {
+        val article = law.article(2)!!
+        val ref = ArticleRef(info.id, 2)
+        val data = UserData().toggleBookmark(ref, 1)
+            .highlight(ref, article.paragraphs.first(), 0, 2)
+            .setNote(ref, "ask about this", 3)
+        val text = Export.text(data, mapOf(info.id to (info to law)))
+        assertTrue(article.paragraphs.first() in text)
+        assertTrue("ask about this" in text)
+        assertTrue(Citation.of(info, article) in text)
+    }
+
+    @Test
     fun quizQuestionsHaveOneRightAnswer() {
         val questions = Quiz.generate(law, book = 1, count = 20, random = Random(7))
         assertEquals(20, questions.size)
