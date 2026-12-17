@@ -77,7 +77,7 @@ fun SavedScreen(
 
     Scaffold(
         topBar = {
-            GreenBar(title = { Text("SAVED") }) {
+            GreenBar(title = { Text("Saved") }) {
                 if (tab == 3 && userData.history.isNotEmpty()) {
                     IconButton(onClick = onClearHistory) {
                         Icon(Icons.Filled.DeleteSweep, contentDescription = "Clear history")

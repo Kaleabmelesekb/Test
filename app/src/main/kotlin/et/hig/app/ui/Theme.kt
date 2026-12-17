@@ -2,7 +2,9 @@ package et.hig.app.ui
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -13,6 +15,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import et.hig.app.data.Settings
@@ -95,5 +98,14 @@ fun HigTheme(settings: Settings, content: @Composable () -> Unit) {
         val window = (view.context as? Activity)?.window ?: return@SideEffect
         WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
     }
-    MaterialTheme(colorScheme = colors, content = content)
+    MaterialTheme(
+        shapes = Shapes(
+            extraSmall = RoundedCornerShape(2.dp),
+            small = RoundedCornerShape(4.dp),
+            medium = RoundedCornerShape(4.dp),
+            large = RoundedCornerShape(6.dp),
+        ),
+        colorScheme = colors,
+        content = content,
+    )
 }

@@ -1,27 +1,24 @@
 package et.hig.app.ui
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -33,7 +30,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
@@ -53,25 +49,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** A white card with a green capital title, the look of every list. */
-@Composable
-private fun ListCard(title: String, detail: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
 private val listPadding = PaddingValues(10.dp)
-private val listSpacing = Arrangement.spacedBy(8.dp)
+private val listSpacing = Arrangement.spacedBy(2.dp)
 
 @Composable
 fun TitlesScreen(
@@ -85,7 +64,7 @@ fun TitlesScreen(
     val units = remember(loaded) { Reading.units(loaded.law) }
     Scaffold(
         topBar = {
-            GreenBar(title = { Text(loaded.info.shortTitle.uppercase()) }, onBack = onBack) {
+            GreenBar(title = { Text(loaded.info.shortTitle) }, onBack = onBack) {
                 IconButton(onClick = actions.search) { Icon(Icons.Filled.Search, "Search") }
                 TextButtonAction(actions)
             }
@@ -96,7 +75,12 @@ fun TitlesScreen(
             contentPadding = listPadding,
             verticalArrangement = listSpacing,
         ) {
-            item { ListCard("PREFACE AND PROCLAMATION", modifier = Modifier.testTag("preamble"), onClick = onPreamble) }
+            item {
+                ListItem(
+                    headlineContent = { Text("Preface and proclamation") },
+                    modifier = Modifier.clickable(onClick = onPreamble).testTag("preamble"),
+                )
+            }
             units.forEachIndexed { index, unit ->
                 if (unit.node !== unit.book && (index == 0 || units[index - 1].book !== unit.book)) {
                     item {
@@ -110,15 +94,12 @@ fun TitlesScreen(
                 }
                 item {
                     val range = unit.node.articleRange
-                    val articles = unit.articles
-                    val done = articles.count { ArticleRef(loaded.info.id, it) in studied }
-                    UnitCard(
-                        number = 1 + units.take(index).count { it.book === unit.book },
+                    val done = unit.articles.count { ArticleRef(loaded.info.id, it) in studied }
+                    UnitRow(
                         title = unit.node.heading.label,
                         name = unit.node.heading.name,
                         detail = range?.let { "Articles ${it.first}–${it.last}" }.orEmpty() +
                             if (done > 0) " · $done studied" else "",
-                        progress = if (articles.isEmpty()) 0f else done.toFloat() / articles.size,
                         modifier = Modifier.testTag("unit-$index"),
                     ) { onUnit(index) }
                 }
@@ -127,38 +108,16 @@ fun TitlesScreen(
     }
 }
 
-/** A numbered card for one Title or Chapter. */
+/** One Title or Chapter, as a line in a table of contents. */
 @Composable
-private fun UnitCard(
-    number: Int,
-    title: String,
-    name: String,
-    detail: String,
-    progress: Float,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    Card(onClick = onClick, modifier = modifier.fillMaxWidth()) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(44.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "$number",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
-            Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                Text(name, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
-                Text(detail, style = MaterialTheme.typography.bodySmall)
-                if (progress > 0f) {
-                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                }
-            }
+private fun UnitRow(title: String, name: String, detail: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Column(Modifier.padding(horizontal = 6.dp, vertical = 10.dp)) {
+            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(name, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Serif)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        HorizontalDivider()
     }
 }
 
@@ -200,7 +159,7 @@ fun SearchScreen(laws: List<LoadedLaw>, onOpen: (String, Int) -> Unit) {
         ?.filter { only == null || it.lawId == only }
     val mark = MaterialTheme.colorScheme.secondaryContainer
 
-    Scaffold(topBar = { GreenBar(title = { Text("SEARCH") }) }) { padding ->
+    Scaffold(topBar = { GreenBar(title = { Text("Search") }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             OutlinedTextField(
                 value = query,
@@ -250,7 +209,7 @@ fun SearchScreen(laws: List<LoadedLaw>, onOpen: (String, Int) -> Unit) {
 
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
-    Scaffold(topBar = { GreenBar(title = { Text("ABOUT") }, onBack = onBack) }) { padding ->
+    Scaffold(topBar = { GreenBar(title = { Text("About") }, onBack = onBack) }) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

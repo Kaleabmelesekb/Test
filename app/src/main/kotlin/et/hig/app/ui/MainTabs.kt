@@ -1,6 +1,5 @@
 package et.hig.app.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -13,18 +12,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -37,26 +33,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import et.hig.app.data.LoadedLaw
 import et.hig.app.data.byId
 import et.hig.core.ArticleRef
 import et.hig.core.UserData
-
-private val cardColours = listOf(
-    Color(0xFF0B5D1E) to Color(0xFF083D0E),
-    Color(0xFF7A4B00) to Color(0xFF4A2C00),
-    Color(0xFF0D4F73) to Color(0xFF062F47),
-    Color(0xFF6B2150) to Color(0xFF3F1130),
-)
 
 @Composable
 fun HomeScreen(
@@ -75,82 +60,61 @@ fun HomeScreen(
         law.law.article(visit.ref.article)?.let { law to it }
     }.take(5)
 
-    Scaffold(topBar = { GreenBar(title = { Text("LAW CODES") }) { TextButtonAction(actions) } }) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item { GoTo(laws, onOpen) }
+    // Carry on in the code where an Article was last marked as studied.
+    val studyNext = userData.studied.lastOrNull()?.let { last ->
+        val law = laws.find { it.info.id == last.lawId } ?: return@let null
+        userData.nextToStudy(law.info.id, law.law.articles.size)?.let { law to law.law.article(it)!! }
+    }
 
-            recent.firstOrNull()?.let { (law, article) ->
-                item {
-                    Feature("CONTINUE READING", article.heading, law.info.shortTitle) {
-                        onOpen(law.info.id, article.number)
+    Scaffold(topBar = { GreenBar(title = { Text("Law Codes") }) { TextButtonAction(actions) } }) { padding ->
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
+            items(laws, key = { it.info.id }) { law ->
+                val done = userData.studied.count { it.lawId == law.info.id }
+                val total = law.law.articles.size
+                Column(Modifier.clickable { onLaw(law.info.id) }) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text(law.info.shortTitle, style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
+                        Text(
+                            "${law.info.proclamation} · $total Articles" + if (done > 0) " · $done studied" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
+                    HorizontalDivider()
                 }
             }
 
+            item { GoTo(laws, onOpen) }
+
             if (userData.tabs.isNotEmpty()) {
                 item {
-                    SectionLabel("Open tabs")
+                    SectionLabel("Open tabs", Modifier.padding(horizontal = 16.dp))
                     TabStrip(userData.tabs, laws, null, { onOpen(it.lawId, it.article) }, onCloseTab)
                 }
             }
 
-            // Carry on in the code where an Article was last marked as studied.
-            userData.studied.lastOrNull()?.let { last ->
-                val law = laws.find { it.info.id == last.lawId } ?: return@let
-                val next = userData.nextToStudy(law.info.id, law.law.articles.size) ?: return@let
+            recent.firstOrNull()?.let { (law, article) ->
                 item {
-                    Feature("STUDY NEXT", law.law.article(next)!!.heading, law.info.shortTitle) {
-                        onOpen(law.info.id, next)
+                    HomeRow("Continue reading", article.heading, law.info.shortTitle) {
+                        onOpen(law.info.id, article.number)
                     }
                 }
             }
-
-            item { SectionLabel("Codes") }
-            items(laws, key = { it.info.id }) { law ->
-                val read = userData.studied.count { it.lawId == law.info.id }
-                val total = law.law.articles.size
-                val colours = cardColours[laws.indexOf(law) % cardColours.size]
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Brush.linearGradient(listOf(colours.first, colours.second)))
-                        .clickable { onLaw(law.info.id) }
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        law.info.shortTitle.uppercase(),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                    )
-                    Text("${law.info.proclamation} · $total Articles", color = Color.White.copy(alpha = 0.85f))
-                    LinearProgressIndicator(
-                        progress = { read.toFloat() / total },
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                        color = Color(0xFFFFD54F),
-                        trackColor = Color.White.copy(alpha = 0.25f),
-                    )
-                    Text("$read of $total studied", style = MaterialTheme.typography.labelSmall, color = Color.White)
+            studyNext?.let { (law, article) ->
+                item {
+                    HomeRow("Study next", article.heading, law.info.shortTitle) { onOpen(law.info.id, article.number) }
                 }
             }
-
             item {
-                Feature("ARTICLE OF THE DAY", dayArticle.heading, dayLaw.info.shortTitle) {
+                HomeRow("Article of the day", dayArticle.heading, dayLaw.info.shortTitle) {
                     onOpen(dayLaw.info.id, dayArticle.number)
                 }
             }
 
             if (recent.size > 1) {
-                item { SectionLabel("Recently opened") }
+                item { SectionLabel("Recently opened", Modifier.padding(horizontal = 16.dp)) }
                 items(recent.drop(1)) { (law, article) ->
-                    Feature(null, article.heading, law.info.shortTitle) { onOpen(law.info.id, article.number) }
+                    HomeRow(null, article.heading, law.info.shortTitle) { onOpen(law.info.id, article.number) }
                 }
             }
         }
@@ -158,16 +122,14 @@ fun HomeScreen(
 }
 
 @Composable
-private fun Feature(label: String?, title: String, detail: String, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (label != null) {
-                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            }
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(detail, style = MaterialTheme.typography.bodySmall)
-        }
-    }
+private fun HomeRow(label: String?, title: String, detail: String, onClick: () -> Unit) {
+    ArticleRow(
+        title = AnnotatedString(title),
+        supporting = null,
+        overline = if (label == null) detail else "$label · $detail",
+        onClick = onClick,
+    )
+    HorizontalDivider()
 }
 
 /** Jump straight to an Article of any code. */
@@ -183,24 +145,19 @@ private fun GoTo(laws: List<LoadedLaw>, onOpen: (String, Int) -> Unit) {
             onOpen(law.info.id, it)
         }
     }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            LawChips(laws, lawId) { lawId = it }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { new -> text = new.filter(Char::isDigit).take(4) },
-                    label = { Text("Article number (1–${law.law.articles.size})") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { go() }),
-                    modifier = Modifier.weight(1f),
-                )
-                Button(onClick = { go() }, enabled = number != null) { Text("Go") }
-            }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LawChips(laws, lawId) { lawId = it }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { new -> text = new.filter(Char::isDigit).take(4) },
+                label = { Text("Article number (1–${law.law.articles.size})") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { go() }),
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = { go() }, enabled = number != null) { Text("Go") }
         }
     }
 }
@@ -222,7 +179,7 @@ fun LawChips(laws: List<LoadedLaw>, selected: String?, onAll: (() -> Unit)? = nu
 
 @Composable
 fun SettingsScreen(actions: Actions) {
-    Scaffold(topBar = { GreenBar(title = { Text("SETTINGS") }) }) { padding ->
+    Scaffold(topBar = { GreenBar(title = { Text("Settings") }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp)) {
             AppearanceControls(actions)
             ListItem(
