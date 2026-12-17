@@ -2,7 +2,8 @@ package et.hig.core
 
 /** One scrolling page: a Title of one Book, with everything under it. */
 class ReadingUnit(val book: TocNode, val node: TocNode) {
-    val articles: List<Int> get() = node.allArticles()
+    val articles: List<Int>
+        get() = if (node === book && book.heading.kind == HeadingKind.BOOK) node.articles else node.allArticles()
 }
 
 sealed interface Line {
@@ -13,11 +14,12 @@ sealed interface Line {
 
 object Reading {
 
-    /** The Titles of every Book, in the order of the law. */
-    fun units(law: Law): List<ReadingUnit> = law.books.flatMap { book ->
+    /** The Titles of every Book. A law without Books has one page for each Chapter. */
+    fun units(law: Law): List<ReadingUnit> = law.books.flatMap { top ->
+        if (top.heading.kind != HeadingKind.BOOK) return@flatMap listOf(ReadingUnit(top, top))
         // A Book with Articles outside any Title gets a page of its own, so none is lost.
-        val own = if (book.articles.isEmpty()) emptyList() else listOf(ReadingUnit(book, book))
-        own + book.children.map { ReadingUnit(book, it) }
+        val own = if (top.articles.isEmpty()) emptyList() else listOf(ReadingUnit(top, top))
+        own + top.children.map { ReadingUnit(top, it) }
     }
 
     /** Headings, Article headings and paragraphs of [unit], in printed order. */
@@ -35,7 +37,16 @@ object Reading {
             node.children.forEach(::walk)
         }
 
-        add(Line.Head(unit.book.heading))
-        if (unit.node === unit.book) articles(unit.book) else walk(unit.node)
+        when {
+            unit.node !== unit.book -> {
+                add(Line.Head(unit.book.heading))
+                walk(unit.node)
+            }
+            unit.book.heading.kind == HeadingKind.BOOK -> {
+                add(Line.Head(unit.book.heading))
+                articles(unit.book)
+            }
+            else -> walk(unit.node)
+        }
     }
 }

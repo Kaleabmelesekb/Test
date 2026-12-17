@@ -40,10 +40,15 @@ private val Sepia = Light.copy(
 
 private val Dark = darkColorScheme(primary = Color(0xFF8FD694))
 
+private val Black = Dark.copy(background = Color.Black, surface = Color.Black)
+
+val HighlightColors = listOf(Color(0xFFFFC93C), Color(0xFF66BB6A), Color(0xFF42A5F5), Color(0xFFEC6A9C))
+val HighlightNames = listOf("Yellow", "Green", "Blue", "Pink")
+
 fun Settings.readingStyle() = TextStyle(
-    fontFamily = FontFamily.Serif,
+    fontFamily = if (serif) FontFamily.Serif else FontFamily.SansSerif,
     fontSize = textSize.sp,
-    lineHeight = (textSize * 1.45f).sp,
+    lineHeight = (textSize * lineSpacing).sp,
 )
 
 @Composable
@@ -53,6 +58,7 @@ fun HigTheme(settings: Settings, content: @Composable () -> Unit) {
         ThemeChoice.LIGHT -> Light
         ThemeChoice.SEPIA -> Sepia
         ThemeChoice.DARK -> Dark
+        ThemeChoice.BLACK -> Black
     }
     val view = LocalView.current
     SideEffect {

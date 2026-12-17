@@ -38,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import et.hig.app.data.LoadedLaw
-import et.hig.app.data.bookmarkKey
 import et.hig.app.data.byId
 import et.hig.core.Citation
 import et.hig.core.Reading
@@ -73,7 +72,7 @@ fun HomeScreen(laws: List<LoadedLaw>, actions: Actions, onLaw: (String) -> Unit)
         topBar = {
             GreenBar(title = { Text("LAW CODES") }) {
                 IconButton(onClick = actions.search) { Icon(Icons.Filled.Search, "Search") }
-                IconButton(onClick = actions.bookmarks) { Icon(Icons.Filled.Bookmarks, "Bookmarks") }
+                IconButton(onClick = actions.saved) { Icon(Icons.Filled.Bookmarks, "Saved") }
                 TextButtonAction(actions)
                 IconButton(onClick = actions.about) { Icon(Icons.Filled.Info, "About") }
             }
@@ -119,10 +118,10 @@ fun TitlesScreen(
         ) {
             item { ListCard("PREFACE AND PROCLAMATION", modifier = Modifier.testTag("preamble"), onClick = onPreamble) }
             units.forEachIndexed { index, unit ->
-                if (index == 0 || units[index - 1].book !== unit.book) {
+                if (unit.node !== unit.book && (index == 0 || units[index - 1].book !== unit.book)) {
                     item {
                         Text(
-                            "${unit.book.heading.label}. ${unit.book.heading.name}",
+                            "${unit.book.heading.label} ${unit.book.heading.name}",
                             fontFamily = FontFamily.Serif,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(start = 6.dp, top = 12.dp),
@@ -214,33 +213,6 @@ fun SearchScreen(laws: List<LoadedLaw>, onBack: () -> Unit, onOpen: (String, Int
 }
 
 @Composable
-fun BookmarksScreen(
-    laws: List<LoadedLaw>,
-    bookmarks: Set<String>,
-    onBack: () -> Unit,
-    onOpen: (String, Int) -> Unit,
-) {
-    val saved = laws.flatMap { law ->
-        law.law.articles.filter { bookmarkKey(law.info.id, it.number) in bookmarks }.map { law to it }
-    }
-    Scaffold(topBar = { GreenBar(title = { Text("BOOKMARKS") }, onBack = onBack) }) { padding ->
-        if (saved.isEmpty()) {
-            Text("Tap the bookmark beside an Article to keep it here.", Modifier.padding(padding).padding(24.dp))
-        } else {
-            LazyColumn(
-                Modifier.fillMaxSize().padding(padding),
-                contentPadding = listPadding,
-                verticalArrangement = listSpacing,
-            ) {
-                items(saved, key = { bookmarkKey(it.first.info.id, it.second.number) }) { (law, article) ->
-                    ListCard(article.heading, law.info.shortTitle) { onOpen(law.info.id, article.number) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 fun AboutScreen(onBack: () -> Unit) {
     Scaffold(topBar = { GreenBar(title = { Text("ABOUT") }, onBack = onBack) }) { padding ->
         Column(
@@ -253,8 +225,9 @@ fun AboutScreen(onBack: () -> Unit) {
                     "(Proclamation No. 3/1995, Article 2(4)). This app has the English text only.",
             )
             Text(
-                "The text comes from a copy distributed by abyssinialaw.com. Its wording and mistakes " +
-                    "are left as found; page footers are removed and lines are joined.",
+                "Commercial Code: from a copy distributed by abyssinialaw.com. Revised Family Code: from " +
+                    "a retyped PDF, not the Gazette, with typing mistakes. Both are left as found; page " +
+                    "footers are removed and lines are joined.",
             )
         }
     }

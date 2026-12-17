@@ -1,6 +1,13 @@
 package et.hig.app.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Switch
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -31,7 +38,7 @@ import et.hig.app.data.ThemeChoice
 /** What the top bars can do, the same on every screen. */
 class Actions(
     val search: () -> Unit,
-    val bookmarks: () -> Unit,
+    val saved: () -> Unit,
     val about: () -> Unit,
     val settings: Settings,
     val update: ((Settings) -> Settings) -> Unit,
@@ -69,7 +76,9 @@ fun TextButtonAction(actions: Actions) {
     IconButton(onClick = { open = true }) { Icon(Icons.Filled.FormatSize, contentDescription = "Text appearance") }
     if (open) {
         ModalBottomSheet(onDismissRequest = { open = false }) {
-            Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding(),
+            ) {
                 Text("Text size")
                 Slider(
                     value = actions.settings.textSize,
@@ -77,7 +86,13 @@ fun TextButtonAction(actions: Actions) {
                     valueRange = 13f..28f,
                     steps = 14,
                 )
-                Row(Modifier.padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Line spacing")
+                Slider(
+                    value = actions.settings.lineSpacing,
+                    onValueChange = { value -> actions.update { it.copy(lineSpacing = value) } },
+                    valueRange = 1.2f..2f,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemeChoice.entries.forEach { choice ->
                         FilterChip(
                             selected = actions.settings.theme == choice,
@@ -87,7 +102,22 @@ fun TextButtonAction(actions: Actions) {
                         )
                     }
                 }
+                Toggle("Serif font", actions.settings.serif) { on -> actions.update { it.copy(serif = on) } }
+                Toggle("Keep screen on", actions.settings.keepScreenOn) { on ->
+                    actions.update { it.copy(keepScreenOn = on) }
+                }
+                Toggle("Link Article numbers", actions.settings.linkReferences) { on ->
+                    actions.update { it.copy(linkReferences = on) }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

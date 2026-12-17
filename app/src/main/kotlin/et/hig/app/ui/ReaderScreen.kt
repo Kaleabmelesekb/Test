@@ -1,51 +1,94 @@
 package et.hig.app.ui
 
+import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
+import et.hig.app.AppViewModel
 import et.hig.app.data.LoadedLaw
-import et.hig.app.data.bookmarkKey
+import et.hig.app.data.Settings
+import et.hig.app.tts.Speaker
+import et.hig.core.Article
+import et.hig.core.ArticleRef
+import et.hig.core.Citation
+import et.hig.core.CrossReferences
 import et.hig.core.HeadingKind
 import et.hig.core.Line
 import et.hig.core.Reading
+import et.hig.core.UserData
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** A whole Title on one scrolling page. */
@@ -55,10 +98,11 @@ fun ReaderScreen(
     unitIndex: Int,
     startArticle: Int,
     actions: Actions,
-    bookmarks: Set<String>,
-    onBookmark: (Int) -> Unit,
+    userData: UserData,
+    viewModel: AppViewModel,
     onBack: () -> Unit,
     onUnit: (Int) -> Unit,
+    onOpenArticle: (Int) -> Unit,
 ) {
     val units = remember(loaded) { Reading.units(loaded.law) }
     val unit = units[unitIndex.coerceIn(0, units.lastIndex)]
@@ -88,6 +132,29 @@ fun ReaderScreen(
         }
     }
 
+    fun ref(article: Int) = ArticleRef(loaded.info.id, article)
+
+    val context = LocalContext.current
+    val speaker = remember { Speaker(context) }
+    DisposableEffect(speaker) { onDispose { speaker.shutdown() } }
+
+    val view = LocalView.current
+    val keepScreenOn = actions.settings.keepScreenOn
+    DisposableEffect(keepScreenOn) {
+        view.keepScreenOn = keepScreenOn
+        onDispose { view.keepScreenOn = false }
+    }
+
+    // Counted as opened only after a moment, so scrolling past does not count.
+    LaunchedEffect(current) {
+        delay(1500)
+        viewModel.visit(ref(current))
+    }
+
+    var noteFor by rememberSaveable { mutableStateOf<Int?>(null) }
+    var preview by rememberSaveable { mutableStateOf<Int?>(null) }
+    var selected by remember { mutableStateOf<Line.Body?>(null) }
+
     var titleMenu by remember { mutableStateOf(false) }
     var articleSheet by remember { mutableStateOf(false) }
 
@@ -115,7 +182,9 @@ fun ReaderScreen(
                                 DropdownMenuItem(
                                     text = {
                                         Column {
-                                            Text(other.book.heading.label, style = MaterialTheme.typography.labelSmall)
+                                            if (other.node !== other.book) {
+                                                Text(other.book.heading.label, style = MaterialTheme.typography.labelSmall)
+                                            }
                                             Text("${other.node.heading.label} ${other.node.heading.name}")
                                         }
                                     },
@@ -136,14 +205,18 @@ fun ReaderScreen(
                     Text("$current", style = MaterialTheme.typography.titleMedium, color = Color.White)
                     Icon(Icons.Filled.ArrowDropDown, contentDescription = "Choose Article", tint = Color.White)
                 }
+                if (speaker.isSpeaking) {
+                    IconButton(onClick = speaker::stop) {
+                        Icon(Icons.Filled.Stop, contentDescription = "Stop reading")
+                    }
+                }
                 TextButtonAction(actions)
             }
         },
     ) { padding ->
         val style = actions.settings.readingStyle()
         val bold = style.copy(fontWeight = FontWeight.Bold)
-        SelectionContainer {
-            LazyColumn(
+        LazyColumn(
                 Modifier.fillMaxSize().padding(padding),
                 state = list,
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 32.dp),
@@ -151,10 +224,10 @@ fun ReaderScreen(
                 items(lines) { line ->
                     when (line) {
                         is Line.Head -> {
-                            val top = line.heading.kind <= HeadingKind.TITLE
+                            val top = line.heading.kind <= HeadingKind.CHAPTER
                             Text(
-                                "${line.heading.label}. ${line.heading.name}",
-                                style = if (line.heading.kind == HeadingKind.SECTION) style else bold,
+                                "${line.heading.label} ${line.heading.name}".trim(),
+                                style = if (line.heading.kind >= HeadingKind.SECTION) style else bold,
                                 color = if (line.heading.kind == HeadingKind.BOOK) MaterialTheme.colorScheme.onSurface
                                 else MaterialTheme.colorScheme.primary,
                                 textAlign = if (top) TextAlign.Center else TextAlign.Start,
@@ -162,46 +235,99 @@ fun ReaderScreen(
                             )
                         }
 
-                        is Line.ArticleHead -> {
-                            val article = line.article
-                            val saved = bookmarkKey(loaded.info.id, article.number) in bookmarks
-                            Column(Modifier.padding(top = 10.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        article.heading,
-                                        style = bold,
-                                        modifier = Modifier.weight(1f).testTag("article-${article.number}"),
-                                    )
-                                    IconButton(
-                                        onClick = { onBookmark(article.number) },
-                                        modifier = Modifier.testTag("bookmark-${article.number}"),
-                                    ) {
-                                        Icon(
-                                            if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                                            contentDescription = if (saved) "Remove bookmark" else "Bookmark",
-                                        )
-                                    }
+                        is Line.ArticleHead -> ArticleHeading(
+                            article = line.article,
+                            style = bold,
+                            bookmarked = userData.isBookmarked(ref(line.article.number)),
+                            note = userData.note(ref(line.article.number))?.text,
+                            onBookmark = { viewModel.toggleBookmark(ref(line.article.number)) },
+                            onNote = { noteFor = line.article.number },
+                            onShare = {
+                                shareText(
+                                    context,
+                                    Citation.of(loaded.info, line.article),
+                                    Citation.shareText(loaded.info, line.article),
+                                )
+                            },
+                            onCopy = { copyText(context, Citation.shareText(loaded.info, line.article)) },
+                            onListen = {
+                                if (!speaker.speak(listOf(line.article.heading) + line.article.paragraphs)) {
+                                    Toast.makeText(context, "Read-aloud is not available", Toast.LENGTH_LONG).show()
                                 }
-                                article.notes.forEach {
-                                    Text(
-                                        "Note (not part of the law): $it",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontStyle = FontStyle.Italic,
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                }
-                            }
-                        }
+                            },
+                        )
 
-                        is Line.Body -> Text(
-                            line.text,
-                            style = style,
-                            modifier = Modifier.padding(start = (line.level * 22).dp, top = 4.dp),
+                        is Line.Body -> Paragraph(
+                            line = line,
+                            articleCount = loaded.law.articles.size,
+                            color = userData.highlightColor(ref(line.article.number), line.text),
+                            settings = actions.settings,
+                            onReference = { preview = it },
+                            onSelect = { selected = line },
                         )
                     }
                 }
+        }
+    }
+
+    noteFor?.let { number ->
+        NoteDialog(
+            initial = userData.note(ref(number))?.text.orEmpty(),
+            onDismiss = { noteFor = null },
+            onSave = {
+                viewModel.setNote(ref(number), it)
+                noteFor = null
+            },
+        )
+    }
+
+    preview?.let { loaded.law.article(it) }?.let { target ->
+        ModalBottomSheet(onDismissRequest = { preview = null }) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding(),
+            ) {
+                Text(target.heading, style = MaterialTheme.typography.titleLarge)
+                target.paragraphs.forEach {
+                    Text(it, style = actions.settings.readingStyle(), modifier = Modifier.padding(top = 10.dp))
+                }
+                Button(
+                    onClick = {
+                        preview = null
+                        val index = units.indexOfFirst { target.number in it.articles }
+                        if (index == units.indexOf(unit)) {
+                            scope.launch { list.scrollToItem(position(target.number)) }
+                        } else {
+                            onOpenArticle(target.number)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                ) { Text("Open Article ${target.number}") }
             }
         }
+    }
+
+    selected?.let { line ->
+        val target = ref(line.article.number)
+        ParagraphSheet(
+            highlighted = userData.highlightColor(target, line.text) != null,
+            onDismiss = { selected = null },
+            onHighlight = {
+                viewModel.highlight(target, line.text, it)
+                selected = null
+            },
+            onCopy = {
+                copyText(context, Citation.paragraphText(loaded.info, line.article, line.text))
+                selected = null
+            },
+            onShare = {
+                shareText(
+                    context,
+                    Citation.of(loaded.info, line.article),
+                    Citation.paragraphText(loaded.info, line.article, line.text),
+                )
+                selected = null
+            },
+        )
     }
 
     if (articleSheet) {
@@ -222,4 +348,166 @@ fun ReaderScreen(
             }
         }
     }
+}
+
+@Composable
+private fun ArticleHeading(
+    article: Article,
+    style: TextStyle,
+    bookmarked: Boolean,
+    note: String?,
+    onBookmark: () -> Unit,
+    onNote: () -> Unit,
+    onShare: () -> Unit,
+    onCopy: () -> Unit,
+    onListen: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    fun choose(action: () -> Unit): () -> Unit = {
+        menu = false
+        action()
+    }
+    Column(Modifier.padding(top = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(article.heading, style = style, modifier = Modifier.weight(1f).testTag("article-${article.number}"))
+            IconButton(onClick = onBookmark) {
+                Icon(
+                    if (bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    contentDescription = if (bookmarked) "Remove bookmark" else "Bookmark",
+                )
+            }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Share") }, onClick = choose(onShare))
+                    DropdownMenuItem(text = { Text("Copy") }, onClick = choose(onCopy))
+                    DropdownMenuItem(text = { Text("My note") }, onClick = choose(onNote))
+                    DropdownMenuItem(text = { Text("Read aloud") }, onClick = choose(onListen))
+                }
+            }
+        }
+        article.notes.forEach {
+            Text(
+                "Note (not part of the law): $it",
+                style = MaterialTheme.typography.bodySmall,
+                fontStyle = FontStyle.Italic,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        if (note != null) {
+            Card(onClick = onNote, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                Text("My note: $note", Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Paragraph(
+    line: Line.Body,
+    articleCount: Int,
+    color: Int?,
+    settings: Settings,
+    onReference: (Int) -> Unit,
+    onSelect: () -> Unit,
+) {
+    val text = line.text
+    val current = line.article.number
+    val level = line.level
+    val linkColor = MaterialTheme.colorScheme.primary
+    val openReference by rememberUpdatedState(onReference)
+    val annotated = remember(text, settings.linkReferences, linkColor) {
+        buildAnnotatedString {
+            var at = 0
+            if (settings.linkReferences) {
+                CrossReferences.find(text, articleCount).filter { it.article != current }.forEach { reference ->
+                    append(text.substring(at, reference.range.first))
+                    val link = LinkAnnotation.Clickable(
+                        tag = "article-${reference.article}",
+                        styles = TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)),
+                        linkInteractionListener = { openReference(reference.article) },
+                    )
+                    withLink(link) { append(text.substring(reference.range.first, reference.range.last + 1)) }
+                    at = reference.range.last + 1
+                }
+            }
+            append(text.substring(at))
+        }
+    }
+    val background = color?.let { HighlightColors[it.coerceIn(0, HighlightColors.lastIndex)].copy(alpha = 0.35f) }
+    Text(
+        annotated,
+        style = settings.readingStyle(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = (level * 22).dp, top = 4.dp, bottom = 4.dp)
+            .then(if (background != null) Modifier.background(background, RoundedCornerShape(6.dp)) else Modifier)
+            .combinedClickable(
+                onClick = {},
+                onLongClickLabel = "Highlight, copy or share",
+                onLongClick = onSelect,
+            )
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun ParagraphSheet(
+    highlighted: Boolean,
+    onDismiss: () -> Unit,
+    onHighlight: (Int?) -> Unit,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+            Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                HighlightColors.forEachIndexed { index, swatch ->
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .background(swatch, CircleShape)
+                            .clickable { onHighlight(index) }
+                            .semantics { contentDescription = "Highlight ${HighlightNames[index]}" },
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+                if (highlighted) {
+                    TextButton(onClick = { onHighlight(null) }, modifier = Modifier.align(Alignment.CenterVertically)) {
+                        Text("Remove")
+                    }
+                }
+            }
+            ListItem(
+                headlineContent = { Text("Copy paragraph with citation") },
+                leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+                modifier = Modifier.clickable(onClick = onCopy),
+            )
+            ListItem(
+                headlineContent = { Text("Share paragraph") },
+                leadingContent = { Icon(Icons.Filled.Share, contentDescription = null) },
+                modifier = Modifier.clickable(onClick = onShare),
+            )
+        }
+    }
+}
+
+@Composable
+private fun NoteDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var text by rememberSaveable { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("My note") },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                minLines = 4,
+                maxLines = 10,
+                supportingText = { Text("Saved on this phone. Clear the text to delete it.") },
+            )
+        },
+        confirmButton = { TextButton(onClick = { onSave(text) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

@@ -46,7 +46,7 @@ fun HigApp(viewModel: AppViewModel) {
 private fun Navigation(viewModel: AppViewModel, laws: List<LoadedLaw>) {
     val nav = rememberNavController()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
+    val userData by viewModel.userData.collectAsStateWithLifecycle()
     val back: () -> Unit = { nav.popBackStack() }
     val openArticle: (String, Int) -> Unit = { lawId, number ->
         val unit = Reading.units(laws.byId(lawId).law).indexOfFirst { number in it.articles }
@@ -54,7 +54,7 @@ private fun Navigation(viewModel: AppViewModel, laws: List<LoadedLaw>) {
     }
     val actions = Actions(
         search = { nav.navigate("search") },
-        bookmarks = { nav.navigate("bookmarks") },
+        saved = { nav.navigate("saved") },
         about = { nav.navigate("about") },
         settings = settings,
         update = viewModel::update,
@@ -88,16 +88,19 @@ private fun Navigation(viewModel: AppViewModel, laws: List<LoadedLaw>) {
                 unitIndex = entry.arguments?.getInt("unit") ?: 0,
                 startArticle = entry.arguments?.getInt("article") ?: 0,
                 actions = actions,
-                bookmarks = bookmarks,
-                onBookmark = { viewModel.toggleBookmark(law.info.id, it) },
+                userData = userData,
+                viewModel = viewModel,
                 onBack = back,
                 onUnit = {
                     nav.navigate("reader/${law.info.id}/$it/0") { popUpTo(READER) { inclusive = true } }
                 },
+                onOpenArticle = { openArticle(law.info.id, it) },
             )
         }
         composable("search") { SearchScreen(laws, back, openArticle) }
-        composable("bookmarks") { BookmarksScreen(laws, bookmarks, back, openArticle) }
+        composable("saved") {
+            SavedScreen(laws, userData, viewModel::clearHistory, back, openArticle)
+        }
         composable("about") { AboutScreen(back) }
     }
 }

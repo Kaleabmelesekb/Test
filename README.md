@@ -8,10 +8,10 @@ The Amharic version prevails over the English one (Proclamation No. 3/1995, Art.
 
 ## Features
 
-- List of codes, then their Titles; a Title opens as one scrolling page
-- Jump to another Title or Article from the top bar
-- Search by word or Article number
-- Bookmarks, text size and themes
+- Commercial Code (825 Articles) and Revised Family Code (323 Articles)
+- List of codes, then their Titles or Chapters, each on one scrolling page
+- Search, links between Articles, bookmarks, highlights, notes, history and export
+- Share and copy with a citation, read aloud, text size and themes
 - No internet permission
 
 ## The legal text
@@ -35,6 +35,12 @@ These are shown in the app as notes and are **not corrected**:
 The checks cover the supplied text extraction only. It has not been proofread against
 the Gazette or the PDF page images.
 
+### Revised Family Code
+
+The PDF is a retyped copy, not the Gazette. `tools/extract_pdf_lines.py` reads its lines,
+`tools/convert_family_code.py` builds `law.tsv`, and a test compares the result with a
+separate `pdftotext` extraction. Typing mistakes are left as found.
+
 ## Adding another law
 
 1. Put the source file in `legal-sources/`.
@@ -49,9 +55,9 @@ the Gazette or the PDF page images.
 ./gradlew :core:test :app:assembleDebug
 ```
 
-Needs JDK 17 and Android SDK 36. GitHub Actions runs the text check, tests, lint, the
-build and an emulator test, and keeps the APK and screenshots as downloads.
+Needs JDK 17 and Android SDK 36. GitHub Actions checks the text, runs the tests and builds
+the APK, which you can download from the run.
 
 The CI APK is signed with a temporary debug key. A newer build may refuse to install
-over an older one, and uninstalling deletes your bookmarks. A proper
+over an older one, and uninstalling deletes your notes, so export them first. A proper
 release key is still to be set up; do not commit it to this repository.
