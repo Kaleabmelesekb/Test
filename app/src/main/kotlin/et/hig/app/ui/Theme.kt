@@ -30,13 +30,13 @@ private val Light = lightColorScheme(
     onPrimaryContainer = Color(0xFF06270A),
     secondaryContainer = Color(0xFFFFE08A),
     onSecondaryContainer = Color(0xFF2B2100),
-    background = Color(0xFFF7F7F2),
-    surface = Color(0xFFF7F7F2),
-    surfaceVariant = Color(0xFFE1E8DE),
-    surfaceContainerLow = Color.White,
-    surfaceContainer = Color.White,
-    surfaceContainerHigh = Color.White,
-    surfaceContainerHighest = Color.White,
+    background = Color.White,
+    surface = Color.White,
+    surfaceVariant = Color(0xFFE6ECE3),
+    surfaceContainerLow = Color(0xFFF4F6F3),
+    surfaceContainer = Color(0xFFF4F6F3),
+    surfaceContainerHigh = Color(0xFFEDF0EB),
+    surfaceContainerHighest = Color(0xFFE6EAE3),
 )
 
 private val Sepia = Light.copy(
