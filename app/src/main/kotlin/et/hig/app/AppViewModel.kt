@@ -39,8 +39,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleBookmark(ref: ArticleRef) = app.userStore.update { it.toggleBookmark(ref, now()) }
 
-    fun highlight(ref: ArticleRef, paragraph: String, color: Int?) =
-        app.userStore.update { it.highlight(ref, paragraph, color, now()) }
+    fun highlight(ref: ArticleRef, paragraph: String, color: Int?, start: Int, end: Int) =
+        app.userStore.update { it.highlight(ref, paragraph, color, now(), start, end) }
 
     fun setNote(ref: ArticleRef, text: String) = app.userStore.update { it.setNote(ref, text, now()) }
 

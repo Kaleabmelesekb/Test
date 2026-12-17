@@ -3,7 +3,7 @@ package et.hig.app.ui
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,12 +22,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -41,11 +42,11 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,27 +58,28 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import et.hig.app.AppViewModel
 import et.hig.app.data.LoadedLaw
@@ -88,6 +90,7 @@ import et.hig.core.ArticleRef
 import et.hig.core.Citation
 import et.hig.core.CrossReferences
 import et.hig.core.HeadingKind
+import et.hig.core.Highlight
 import et.hig.core.Line
 import et.hig.core.Reading
 import et.hig.core.UserData
@@ -158,7 +161,12 @@ fun ReaderScreen(
 
     var noteFor by rememberSaveable { mutableStateOf<Int?>(null) }
     var preview by rememberSaveable { mutableStateOf<Int?>(null) }
-    var selected by remember { mutableStateOf<Line.Body?>(null) }
+    var selected by remember { mutableStateOf<Pair<Line.Body, TextRange>?>(null) }
+    val focus = LocalFocusManager.current
+    fun clearSelection() {
+        selected = null
+        focus.clearFocus()
+    }
 
     // Find a word inside this page.
     var finding by rememberSaveable { mutableStateOf(false) }
@@ -264,7 +272,35 @@ fun ReaderScreen(
             }
         },
         bottomBar = {
-            BottomAppBar {
+            val selection = selected
+            if (selection != null) {
+                val (line, range) = selection
+                val target = ref(line.article.number)
+                val quote = line.text.substring(range.min, range.max)
+                SelectionBar(
+                    highlighted = userData.highlightsIn(target, line.text).any {
+                        val marked = it.range(line.text)
+                        marked.first < range.max && marked.last >= range.min
+                    },
+                    onHighlight = {
+                        viewModel.highlight(target, line.text, it, range.min, range.max)
+                        clearSelection()
+                    },
+                    onCopy = {
+                        copyText(context, Citation.paragraphText(loaded.info, line.article, quote))
+                        clearSelection()
+                    },
+                    onShare = {
+                        shareText(
+                            context,
+                            Citation.of(loaded.info, line.article),
+                            Citation.paragraphText(loaded.info, line.article, quote),
+                        )
+                        clearSelection()
+                    },
+                    onClose = ::clearSelection,
+                )
+            } else BottomAppBar {
                 TextButton(onClick = { onUnit(unitIndexNow - 1) }, enabled = unitIndexNow > 0) { Text("‹ Previous") }
                 Text(
                     "${unit.articles.indexOf(current) + 1} of ${unit.articles.size} Articles",
@@ -364,10 +400,14 @@ fun ReaderScreen(
                             found = index == found,
                             line = line,
                             articleCount = loaded.law.articles.size,
-                            color = userData.highlightColor(ref(line.article.number), line.text),
+                            highlights = userData.highlightsIn(ref(line.article.number), line.text),
+                            active = selected?.first == line,
                             settings = actions.settings,
                             onReference = { preview = it },
-                            onSelect = { selected = line },
+                            onSelection = { range ->
+                                if (range != null) selected = line to range
+                                else if (selected?.first == line) selected = null
+                            },
                         )
                     }
                 }
@@ -431,30 +471,6 @@ fun ReaderScreen(
                 openHere(it)
             },
             onDismiss = { linkedFor = null },
-        )
-    }
-
-    selected?.let { line ->
-        val target = ref(line.article.number)
-        ParagraphSheet(
-            highlighted = userData.highlightColor(target, line.text) != null,
-            onDismiss = { selected = null },
-            onHighlight = {
-                viewModel.highlight(target, line.text, it)
-                selected = null
-            },
-            onCopy = {
-                copyText(context, Citation.paragraphText(loaded.info, line.article, line.text))
-                selected = null
-            },
-            onShare = {
-                shareText(
-                    context,
-                    Citation.of(loaded.info, line.article),
-                    Citation.paragraphText(loaded.info, line.article, line.text),
-                )
-                selected = null
-            },
         )
     }
 
@@ -565,93 +581,95 @@ private fun ArticleHeading(
     }
 }
 
+/** One paragraph of law. Words are selected the usual Android way: press, hold and drag. */
 @Composable
 private fun Paragraph(
     line: Line.Body,
     articleCount: Int,
-    color: Int?,
+    highlights: List<Highlight>,
+    active: Boolean,
     found: Boolean,
     settings: Settings,
     onReference: (Int) -> Unit,
-    onSelect: () -> Unit,
+    onSelection: (TextRange?) -> Unit,
 ) {
     val text = line.text
-    val current = line.article.number
-    val level = line.level
     val linkColor = MaterialTheme.colorScheme.primary
-    val openReference by rememberUpdatedState(onReference)
-    val annotated = remember(text, settings.linkReferences, linkColor) {
+    val links = remember(text, settings.linkReferences) {
+        if (!settings.linkReferences) emptyList()
+        else CrossReferences.find(text, articleCount).filter { it.article != line.article.number }
+    }
+    val annotated = remember(text, links, linkColor, highlights) {
         buildAnnotatedString {
-            var at = 0
-            if (settings.linkReferences) {
-                CrossReferences.find(text, articleCount).filter { it.article != current }.forEach { reference ->
-                    append(text.substring(at, reference.range.first))
-                    val link = LinkAnnotation.Clickable(
-                        tag = "article-${reference.article}",
-                        styles = TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)),
-                        linkInteractionListener = { openReference(reference.article) },
-                    )
-                    withLink(link) { append(text.substring(reference.range.first, reference.range.last + 1)) }
-                    at = reference.range.last + 1
-                }
+            append(text)
+            highlights.forEach {
+                val range = it.range(text)
+                val swatch = HighlightColors[it.color.coerceIn(0, HighlightColors.lastIndex)]
+                addStyle(SpanStyle(background = swatch.copy(alpha = 0.35f)), range.first, range.last + 1)
             }
-            append(text.substring(at))
+            links.forEach {
+                addStyle(
+                    SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+                    it.range.first,
+                    it.range.last + 1,
+                )
+            }
         }
     }
-    val background = if (found) MaterialTheme.colorScheme.secondaryContainer
-    else color?.let { HighlightColors[it.coerceIn(0, HighlightColors.lastIndex)].copy(alpha = 0.35f) }
-    Text(
-        annotated,
-        style = settings.bodyStyle(),
+    var field by remember(text) { mutableStateOf(TextFieldValue(text)) }
+    LaunchedEffect(active) { if (!active) field = field.copy(selection = TextRange.Zero) }
+    BasicTextField(
+        value = field,
+        onValueChange = { new ->
+            val selection = new.selection
+            if (selection.collapsed) {
+                // A tap. Forget the cursor position, so the same spot can be tapped again.
+                links.find { selection.start in it.range }?.let { onReference(it.article) }
+                field = TextFieldValue(text)
+                onSelection(null)
+            } else {
+                field = TextFieldValue(text, selection)
+                onSelection(selection)
+            }
+        },
+        readOnly = true,
+        textStyle = settings.bodyStyle().copy(color = MaterialTheme.colorScheme.onSurface),
+        visualTransformation = { TransformedText(annotated, OffsetMapping.Identity) },
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = (level * 18).dp, top = 4.dp, bottom = 4.dp)
-            .then(if (background != null) Modifier.background(background, RoundedCornerShape(6.dp)) else Modifier)
-            .combinedClickable(
-                onClick = {},
-                onLongClickLabel = "Highlight, copy or share",
-                onLongClick = onSelect,
-            )
+            .padding(start = (line.level * 18).dp, top = 4.dp, bottom = 4.dp)
+            .then(if (found) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier),
     )
 }
 
+/** Shown while words are selected. */
 @Composable
-private fun ParagraphSheet(
+private fun SelectionBar(
     highlighted: Boolean,
-    onDismiss: () -> Unit,
     onHighlight: (Int?) -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
+    onClose: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
-            Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                HighlightColors.forEachIndexed { index, swatch ->
-                    Box(
-                        Modifier
-                            .size(44.dp)
-                            .background(swatch, CircleShape)
-                            .clickable { onHighlight(index) }
-                            .semantics { contentDescription = "Highlight ${HighlightNames[index]}" },
-                    )
-                }
-                Spacer(Modifier.width(4.dp))
-                if (highlighted) {
-                    TextButton(onClick = { onHighlight(null) }, modifier = Modifier.align(Alignment.CenterVertically)) {
-                        Text("Remove")
-                    }
-                }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp) {
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().horizontalScroll(rememberScrollState()).padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            HighlightColors.forEachIndexed { index, swatch ->
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .background(swatch, CircleShape)
+                        .clickable { onHighlight(index) }
+                        .semantics { contentDescription = "Highlight ${HighlightNames[index]}" },
+                )
             }
-            ListItem(
-                headlineContent = { Text("Copy paragraph with citation") },
-                leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
-                modifier = Modifier.clickable(onClick = onCopy),
-            )
-            ListItem(
-                headlineContent = { Text("Share paragraph") },
-                leadingContent = { Icon(Icons.Filled.Share, contentDescription = null) },
-                modifier = Modifier.clickable(onClick = onShare),
-            )
+            if (highlighted) TextButton(onClick = { onHighlight(null) }) { Text("Remove") }
+            IconButton(onClick = onCopy) { Icon(Icons.Filled.ContentCopy, contentDescription = "Copy") }
+            IconButton(onClick = onShare) { Icon(Icons.Filled.Share, contentDescription = "Share") }
+            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Close") }
         }
     }
 }

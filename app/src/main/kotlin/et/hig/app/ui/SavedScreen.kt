@@ -64,9 +64,9 @@ fun SavedScreen(
         1 -> userData.highlights.map { h ->
             val paragraph = article(h.ref)?.paragraphs?.find { it.hashCode() == h.paragraphHash }
             Saved(
-                "h${h.ref}${h.paragraphHash}",
+                "h${h.ref}${h.paragraphHash}:${h.start}",
                 h.ref,
-                paragraph ?: "The wording of this paragraph has changed since you highlighted it.",
+                paragraph?.substring(h.range(paragraph)) ?: "The wording of this paragraph has changed since you highlighted it.",
                 h.color,
             )
         }
@@ -106,7 +106,7 @@ fun SavedScreen(
                     "Nothing here yet",
                     when (tab) {
                         0 -> "Tap the bookmark on an Article to keep it here."
-                        1 -> "Press and hold a paragraph to highlight it."
+                        1 -> "Press and hold a word, drag to select, then pick a colour."
                         2 -> "Add a note from the menu of an Article."
                         else -> "Articles you open are listed here."
                     },

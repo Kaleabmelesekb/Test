@@ -8,7 +8,21 @@ data class Bookmark(val ref: ArticleRef, val savedAt: Long)
  * A coloured paragraph. It is tied to the paragraph's text, not its position, so
  * it can never silently move onto different words if a law file is revised.
  */
-data class Highlight(val ref: ArticleRef, val paragraphHash: Int, val color: Int, val savedAt: Long)
+data class Highlight(
+    val ref: ArticleRef,
+    val paragraphHash: Int,
+    val color: Int,
+    val savedAt: Long,
+    val start: Int = 0,
+    /** Exclusive; -1 means to the end of the paragraph. */
+    val end: Int = -1,
+) {
+    /** The marked characters of [paragraph]. */
+    fun range(paragraph: String): IntRange {
+        val last = if (end < 0) paragraph.length else end.coerceAtMost(paragraph.length)
+        return start.coerceIn(0, last) until last
+    }
+}
 
 data class Note(val ref: ArticleRef, val text: String, val savedAt: Long)
 
@@ -70,16 +84,39 @@ data class UserData(
         if (isBookmarked(ref)) copy(bookmarks = bookmarks.filterNot { it.ref == ref })
         else copy(bookmarks = listOf(Bookmark(ref, now)) + bookmarks)
 
-    fun highlightColor(ref: ArticleRef, paragraph: String): Int? =
-        highlights.find { it.ref == ref && it.paragraphHash == paragraph.hashCode() }?.color
+    /** The highlights of one paragraph, in reading order. */
+    fun highlightsIn(ref: ArticleRef, paragraph: String): List<Highlight> =
+        highlights.filter { it.ref == ref && it.paragraphHash == paragraph.hashCode() }.sortedBy { it.start }
 
-    /** A null [color] removes the highlight. */
-    fun highlight(ref: ArticleRef, paragraph: String, color: Int?, now: Long): UserData {
-        val others = highlights.filterNot { it.ref == ref && it.paragraphHash == paragraph.hashCode() }
-        return copy(
-            highlights = if (color == null) others
-            else listOf(Highlight(ref, paragraph.hashCode(), color, now)) + others
-        )
+    fun highlightColor(ref: ArticleRef, paragraph: String): Int? = highlightsIn(ref, paragraph).firstOrNull()?.color
+
+    /**
+     * Marks characters [start] until [end] of [paragraph]; a null [color] unmarks
+     * them. Older highlights keep whatever falls outside that range.
+     */
+    fun highlight(
+        ref: ArticleRef,
+        paragraph: String,
+        color: Int?,
+        now: Long,
+        start: Int = 0,
+        end: Int = paragraph.length,
+    ): UserData {
+        val from = start.coerceIn(0, paragraph.length)
+        val to = end.coerceIn(from, paragraph.length)
+        if (from == to) return this
+        val kept = highlights.flatMap { old ->
+            if (old.ref != ref || old.paragraphHash != paragraph.hashCode()) return@flatMap listOf(old)
+            val range = old.range(paragraph)
+            val oldEnd = range.last + 1
+            if (oldEnd <= from || range.first >= to) return@flatMap listOf(old)
+            listOfNotNull(
+                if (range.first < from) old.copy(start = range.first, end = from) else null,
+                if (oldEnd > to) old.copy(start = to, end = oldEnd) else null,
+            )
+        }
+        val added = color?.let { Highlight(ref, paragraph.hashCode(), it, now, from, to) }
+        return copy(highlights = listOfNotNull(added) + kept)
     }
 
     fun note(ref: ArticleRef) = notes.find { it.ref == ref }
@@ -111,7 +148,7 @@ object UserDataCodec {
     fun encode(data: UserData): String = buildString {
         fun row(vararg fields: Any) = appendLine(fields.joinToString("\t"))
         data.bookmarks.forEach { row("B", it.ref.lawId, it.ref.article, it.savedAt) }
-        data.highlights.forEach { row("H", it.ref.lawId, it.ref.article, it.paragraphHash, it.color, it.savedAt) }
+        data.highlights.forEach { row("H", it.ref.lawId, it.ref.article, it.paragraphHash, it.color, it.savedAt, it.start, it.end) }
         data.notes.forEach { row("N", it.ref.lawId, it.ref.article, it.savedAt, escape(it.text)) }
         data.history.forEach { row("V", it.ref.lawId, it.ref.article, it.at) }
         data.read.forEach { row("R", it.lawId, it.article) }
@@ -143,7 +180,10 @@ object UserDataCodec {
                 val ref = ArticleRef(f[1], f[2].toInt())
                 when (f[0]) {
                     "B" -> bookmarks += Bookmark(ref, f[3].toLong())
-                    "H" -> highlights += Highlight(ref, f[3].toInt(), f[4].toInt(), f[5].toLong())
+                    "H" -> highlights += Highlight(
+                        ref, f[3].toInt(), f[4].toInt(), f[5].toLong(),
+                        f.getOrNull(6)?.toInt() ?: 0, f.getOrNull(7)?.toInt() ?: -1,
+                    )
                     "N" -> notes += Note(ref, unescape(f[4]), f[3].toLong())
                     "V" -> history += Visit(ref, f[3].toLong())
                     "R" -> read += ref

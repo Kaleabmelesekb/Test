@@ -21,7 +21,7 @@ import androidx.core.view.WindowCompat
 import et.hig.app.data.Settings
 import et.hig.app.data.ThemeChoice
 
-val BarGreen = Color(0xFF083D0E)
+val BarGreen = Color(0xFF0E4B36)
 
 private val Light = lightColorScheme(
     primary = BarGreen,
@@ -30,8 +30,8 @@ private val Light = lightColorScheme(
     onPrimaryContainer = Color(0xFF06270A),
     secondaryContainer = Color(0xFFFFE08A),
     onSecondaryContainer = Color(0xFF2B2100),
-    background = Color(0xFFF4F6F2),
-    surface = Color(0xFFF4F6F2),
+    background = Color(0xFFF7F7F2),
+    surface = Color(0xFFF7F7F2),
     surfaceVariant = Color(0xFFE1E8DE),
     surfaceContainerLow = Color.White,
     surfaceContainer = Color.White,
@@ -102,8 +102,8 @@ fun HigTheme(settings: Settings, content: @Composable () -> Unit) {
         shapes = Shapes(
             extraSmall = RoundedCornerShape(2.dp),
             small = RoundedCornerShape(4.dp),
-            medium = RoundedCornerShape(4.dp),
-            large = RoundedCornerShape(6.dp),
+            medium = RoundedCornerShape(14.dp),
+            large = RoundedCornerShape(18.dp),
         ),
         colorScheme = colors,
         content = content,

@@ -146,7 +146,7 @@ class CitationTest {
         val article = law.article(5)!!
         val shared = Citation.shareText(info, article)
         assertTrue(article.paragraphs.all { it in shared })
-        assertTrue(Citation.DISCLAIMER in shared)
+        assertTrue(Citation.DISCLAIMER !in shared)
     }
 
     @Test

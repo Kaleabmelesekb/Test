@@ -16,12 +16,10 @@ object Citation {
         appendLine(article.heading)
         article.paragraphs.forEach { appendLine(it) }
         article.notes.forEach { appendLine(); appendLine("Note (not part of the law): $it") }
-        appendLine()
-        append(DISCLAIMER)
-    }
+    }.trimEnd()
 
     fun paragraphText(law: LawInfo, article: Article, paragraph: String): String =
-        "$paragraph\n\n— ${of(law, article)}\n$DISCLAIMER"
+        "$paragraph\n\n— ${of(law, article)}"
 }
 
 /** The reader's own bookmarks, highlights and notes as shareable text. */
@@ -43,7 +41,6 @@ object Export {
             return law.article(ref.article)?.let { Citation.of(info, it) }
         }
         appendLine("My notes from Hig")
-        appendLine(Citation.DISCLAIMER)
 
         if (data.bookmarks.isNotEmpty()) appendLine("\nBOOKMARKS")
         data.bookmarks.forEach { b -> cite(b.ref)?.let { appendLine("• $it") } }
@@ -53,7 +50,7 @@ object Export {
             val citation = cite(h.ref) ?: return@forEach
             val paragraph = laws.getValue(h.ref.lawId).second.article(h.ref.article)
                 ?.paragraphs?.find { it.hashCode() == h.paragraphHash } ?: return@forEach
-            appendLine("• $citation\n  $paragraph")
+            appendLine("• $citation\n  ${paragraph.substring(h.range(paragraph))}")
         }
 
         data.folders.forEach { folder ->
