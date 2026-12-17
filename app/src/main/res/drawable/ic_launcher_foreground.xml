@@ -1,16 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- A pair of scales. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#FFFBF8F1"
-        android:pathData="M52,40C46,35 37,34 29,36L29,70C37,68 46,69 52,74Z" />
+        android:fillColor="#FFF2C14E"
+        android:pathData="M54,28a4,4 0,1 1,-0.1 0ZM52,35h4v37h-4ZM40,72h28v5h-28ZM32,39h44v4h-44Z" />
+    <path
+        android:strokeColor="#FFF2C14E"
+        android:strokeWidth="1.8"
+        android:pathData="M36,42L28,58M36,42L44,58M72,42L64,58M72,42L80,58" />
     <path
         android:fillColor="#FFFBF8F1"
-        android:pathData="M56,40C62,35 71,34 79,36L79,70C71,68 62,69 56,74Z" />
-    <path
-        android:fillColor="#FFE0A526"
-        android:pathData="M64,35.4L72,35.2L72,55L68,50.5L64,55Z" />
+        android:pathData="M26,58h20c0,6 -4.5,9 -10,9s-10,-3 -10,-9ZM62,58h20c0,6 -4.5,9 -10,9s-10,-3 -10,-9Z" />
 </vector>

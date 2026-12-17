@@ -26,6 +26,17 @@ object Citation {
 
 /** The reader's own bookmarks, highlights and notes as shareable text. */
 object Export {
+    /** Every Article of a folder, in full, each with its citation. */
+    fun folder(folder: Folder, laws: Map<String, Pair<LawInfo, Law>>): String = buildString {
+        appendLine(folder.name)
+        folder.refs.forEach { ref ->
+            val (info, law) = laws[ref.lawId] ?: return@forEach
+            val article = law.article(ref.article) ?: return@forEach
+            appendLine()
+            appendLine(Citation.shareText(info, article))
+        }
+    }
+
     fun text(data: UserData, laws: Map<String, Pair<LawInfo, Law>>): String = buildString {
         fun cite(ref: ArticleRef): String? {
             val (info, law) = laws[ref.lawId] ?: return null
@@ -43,6 +54,11 @@ object Export {
             val paragraph = laws.getValue(h.ref.lawId).second.article(h.ref.article)
                 ?.paragraphs?.find { it.hashCode() == h.paragraphHash } ?: return@forEach
             appendLine("• $citation\n  $paragraph")
+        }
+
+        data.folders.forEach { folder ->
+            appendLine("\nFOLDER: ${folder.name}")
+            folder.refs.forEach { ref -> cite(ref)?.let { appendLine("• $it") } }
         }
 
         if (data.notes.isNotEmpty()) appendLine("\nNOTES")

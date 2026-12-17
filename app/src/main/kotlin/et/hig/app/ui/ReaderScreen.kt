@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -97,6 +98,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ReaderScreen(
     loaded: LoadedLaw,
+    laws: List<LoadedLaw>,
     unitIndex: Int,
     startArticle: Int,
     actions: Actions,
@@ -105,6 +107,7 @@ fun ReaderScreen(
     onBack: () -> Unit,
     onUnit: (Int) -> Unit,
     onOpenArticle: (Int) -> Unit,
+    onOpenTab: (ArticleRef) -> Unit,
 ) {
     val units = remember(loaded) { Reading.units(loaded.law) }
     val unit = units[unitIndex.coerceIn(0, units.lastIndex)]
@@ -179,6 +182,15 @@ fun ReaderScreen(
     LaunchedEffect(matches) { if (finding) show(0) }
     val found = matches.getOrNull(at)?.takeIf { finding }
     val unitIndexNow = units.indexOf(unit)
+
+    val mentionedBy = remember(loaded) { CrossReferences.mentionedBy(loaded.law) }
+    var folderFor by rememberSaveable { mutableStateOf<Int?>(null) }
+    var linkedFor by rememberSaveable { mutableStateOf<Int?>(null) }
+
+    fun openHere(number: Int) {
+        if (number in unit.articles) scope.launch { list.scrollToItem(position(number)) }
+        else onOpenArticle(number)
+    }
 
     var titleMenu by remember { mutableStateOf(false) }
     var articleSheet by remember { mutableStateOf(false) }
@@ -273,6 +285,15 @@ fun ReaderScreen(
                 progress = { (unit.articles.indexOf(current) + 1f) / unit.articles.size },
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (userData.tabs.isNotEmpty()) {
+                TabStrip(
+                    tabs = userData.tabs,
+                    laws = laws,
+                    current = ref(current),
+                    onOpen = { if (it.lawId == loaded.info.id) openHere(it.article) else onOpenTab(it) },
+                    onClose = viewModel::closeTab,
+                )
+            }
             if (finding) {
                 Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
@@ -310,6 +331,13 @@ fun ReaderScreen(
                         }
 
                         is Line.ArticleHead -> ArticleHeading(
+                            studied = ref(line.article.number) in userData.studied,
+                            linked = (CrossReferences.mentions(line.article, loaded.law.articles.size) +
+                                mentionedBy[line.article.number].orEmpty()).distinct().size,
+                            onStudied = { viewModel.toggleStudied(ref(line.article.number)) },
+                            onOpenTab = { viewModel.openTab(ref(line.article.number)) },
+                            onFolder = { folderFor = line.article.number },
+                            onLinked = { linkedFor = line.article.number },
                             found = index == found,
                             article = line.article,
                             style = bold,
@@ -383,6 +411,29 @@ fun ReaderScreen(
         }
     }
 
+    folderFor?.let { number ->
+        FolderDialog(
+            folders = userData.folders,
+            ref = ref(number),
+            onToggle = { viewModel.toggleInFolder(it, ref(number)) },
+            onCreate = { viewModel.createFolder(it, ref(number)) },
+            onDismiss = { folderFor = null },
+        )
+    }
+
+    linkedFor?.let { loaded.law.article(it) }?.let { article ->
+        LinkedSheet(
+            law = loaded,
+            mentions = CrossReferences.mentions(article, loaded.law.articles.size),
+            mentionedBy = mentionedBy[article.number].orEmpty(),
+            onOpen = {
+                linkedFor = null
+                openHere(it)
+            },
+            onDismiss = { linkedFor = null },
+        )
+    }
+
     selected?.let { line ->
         val target = ref(line.article.number)
         ParagraphSheet(
@@ -440,6 +491,12 @@ private fun ArticleHeading(
     onShare: () -> Unit,
     onCopy: () -> Unit,
     onListen: () -> Unit,
+    studied: Boolean,
+    linked: Int,
+    onStudied: () -> Unit,
+    onOpenTab: () -> Unit,
+    onFolder: () -> Unit,
+    onLinked: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     var sourceNote by remember { mutableStateOf(false) }
@@ -457,6 +514,9 @@ private fun ArticleHeading(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(article.heading, style = style, modifier = Modifier.weight(1f).testTag("article-${article.number}"))
+                if (studied) {
+                    Icon(Icons.Filled.CheckCircle, "Studied", tint = MaterialTheme.colorScheme.primary)
+                }
                 if (bookmarked) {
                     Icon(Icons.Filled.Bookmark, "Bookmarked", tint = MaterialTheme.colorScheme.primary)
                 }
@@ -466,6 +526,12 @@ private fun ArticleHeading(
                     text = { Text(if (bookmarked) "Remove bookmark" else "Bookmark") },
                     onClick = choose(onBookmark),
                 )
+                DropdownMenuItem(
+                    text = { Text(if (studied) "Unmark as studied" else "Mark as studied") },
+                    onClick = choose(onStudied),
+                )
+                DropdownMenuItem(text = { Text("Open in a tab") }, onClick = choose(onOpenTab))
+                DropdownMenuItem(text = { Text("Add to folder") }, onClick = choose(onFolder))
                 DropdownMenuItem(text = { Text("Share") }, onClick = choose(onShare))
                 DropdownMenuItem(text = { Text("Copy") }, onClick = choose(onCopy))
                 DropdownMenuItem(text = { Text("My note") }, onClick = choose(onNote))
@@ -474,6 +540,14 @@ private fun ArticleHeading(
                     DropdownMenuItem(text = { Text("About the source text") }, onClick = choose { sourceNote = true })
                 }
             }
+        }
+        if (linked > 0) {
+            Text(
+                if (linked == 1) "1 linked Article ›" else "$linked linked Articles ›",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable(onClick = onLinked).padding(vertical = 4.dp),
+            )
         }
         if (note != null) {
             Card(onClick = onNote, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {

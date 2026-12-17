@@ -96,12 +96,13 @@ private fun Navigation(viewModel: AppViewModel, laws: List<LoadedLaw>) {
     ) { padding ->
     NavHost(nav, startDestination = "home", modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
         composable("home") {
-            HomeScreen(laws, userData, actions, { nav.navigate("titles/$it") }, openArticle)
+            HomeScreen(laws, userData, actions, { nav.navigate("titles/$it") }, openArticle, viewModel::closeTab)
         }
         composable("titles/{law}", arguments = lawArgument) { entry ->
             val law = laws.byId(entry.arguments?.getString("law"))
             TitlesScreen(
                 loaded = law,
+                studied = userData.studied,
                 actions = actions,
                 onBack = back,
                 onPreamble = { nav.navigate("preamble/${law.info.id}") },
@@ -120,6 +121,7 @@ private fun Navigation(viewModel: AppViewModel, laws: List<LoadedLaw>) {
             val law = laws.byId(entry.arguments?.getString("law"))
             ReaderScreen(
                 loaded = law,
+                laws = laws,
                 unitIndex = entry.arguments?.getInt("unit") ?: 0,
                 startArticle = entry.arguments?.getInt("article") ?: 0,
                 actions = actions,
@@ -130,12 +132,16 @@ private fun Navigation(viewModel: AppViewModel, laws: List<LoadedLaw>) {
                     nav.navigate("reader/${law.info.id}/$it/0") { popUpTo(READER) { inclusive = true } }
                 },
                 onOpenArticle = { openArticle(law.info.id, it) },
+                onOpenTab = {
+                    val unit = Reading.units(laws.byId(it.lawId).law).indexOfFirst { u -> it.article in u.articles }
+                    nav.navigate("reader/${it.lawId}/$unit/${it.article}") { popUpTo(READER) { inclusive = true } }
+                },
             )
         }
         composable("search") { SearchScreen(laws, openArticle) }
         composable("settings") { SettingsScreen(actions) }
         composable("saved") {
-            SavedScreen(laws, userData, viewModel::clearHistory, openArticle)
+            SavedScreen(laws, userData, viewModel::clearHistory, viewModel::deleteFolder, openArticle)
         }
         composable("about") { AboutScreen(back) }
     }

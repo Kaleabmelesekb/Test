@@ -31,6 +31,21 @@ object CrossReferences {
     // "the Civil /Code of 1960 ... (Book One, Articles 198-338)" points elsewhere.
     private val otherCodeEarlier = Regex("(?:Civil|Criminal|Penal|Maritime|Labour)\\s*/?\\s*[Cc]ode\\b[^.]*$")
 
+    /** For each Article, the other Articles of the same law whose text refers to it. */
+    fun mentionedBy(law: Law): Map<Int, List<Int>> = buildMap<Int, MutableList<Int>> {
+        law.articles.forEach { article ->
+            mentions(article, law.articles.size).forEach { getOrPut(it) { mutableListOf() }.add(article.number) }
+        }
+    }
+
+    /** The other Articles that [article] refers to, in order. */
+    fun mentions(article: Article, articleCount: Int): List<Int> = article.paragraphs
+        .flatMap { find(it, articleCount) }
+        .map { it.article }
+        .filter { it != article.number }
+        .distinct()
+        .sorted()
+
     fun find(paragraph: String, articleCount: Int): List<Reference> {
         val references = mutableListOf<Reference>()
         var consumed = 0

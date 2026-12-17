@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import et.hig.app.data.LoadedLaw
 import et.hig.app.data.byId
+import et.hig.core.ArticleRef
 import et.hig.core.UserData
 
 private val cardColours = listOf(
@@ -64,6 +65,7 @@ fun HomeScreen(
     actions: Actions,
     onLaw: (String) -> Unit,
     onOpen: (String, Int) -> Unit,
+    onCloseTab: (ArticleRef) -> Unit,
 ) {
     val today = System.currentTimeMillis() / 86_400_000L
     val dayLaw = laws[(today % laws.size).toInt()]
@@ -89,9 +91,27 @@ fun HomeScreen(
                 }
             }
 
+            if (userData.tabs.isNotEmpty()) {
+                item {
+                    SectionLabel("Open tabs")
+                    TabStrip(userData.tabs, laws, null, { onOpen(it.lawId, it.article) }, onCloseTab)
+                }
+            }
+
+            // Carry on in the code where an Article was last marked as studied.
+            userData.studied.lastOrNull()?.let { last ->
+                val law = laws.find { it.info.id == last.lawId } ?: return@let
+                val next = userData.nextToStudy(law.info.id, law.law.articles.size) ?: return@let
+                item {
+                    Feature("STUDY NEXT", law.law.article(next)!!.heading, law.info.shortTitle) {
+                        onOpen(law.info.id, next)
+                    }
+                }
+            }
+
             item { SectionLabel("Codes") }
             items(laws, key = { it.info.id }) { law ->
-                val read = userData.read.count { it.lawId == law.info.id }
+                val read = userData.studied.count { it.lawId == law.info.id }
                 val total = law.law.articles.size
                 val colours = cardColours[laws.indexOf(law) % cardColours.size]
                 Column(
@@ -117,7 +137,7 @@ fun HomeScreen(
                         color = Color(0xFFFFD54F),
                         trackColor = Color.White.copy(alpha = 0.25f),
                     )
-                    Text("$read of $total opened", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                    Text("$read of $total studied", style = MaterialTheme.typography.labelSmall, color = Color.White)
                 }
             }
 

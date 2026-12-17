@@ -48,5 +48,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearHistory() = app.userStore.update { it.clearHistory() }
 
+    fun openTab(ref: ArticleRef) = app.userStore.update { it.openTab(ref) }
+
+    fun closeTab(ref: ArticleRef) = app.userStore.update { it.closeTab(ref) }
+
+    fun createFolder(name: String, first: ArticleRef) = app.userStore.update {
+        val made = it.createFolder(name)
+        if (made === it) it else made.toggleInFolder(name.trim(), first)
+    }
+
+    fun toggleInFolder(name: String, ref: ArticleRef) = app.userStore.update { it.toggleInFolder(name, ref) }
+
+    fun deleteFolder(name: String) = app.userStore.update { it.deleteFolder(name) }
+
+    fun toggleStudied(ref: ArticleRef) = app.userStore.update { it.toggleStudied(ref) }
+
     private fun now() = System.currentTimeMillis()
 }
